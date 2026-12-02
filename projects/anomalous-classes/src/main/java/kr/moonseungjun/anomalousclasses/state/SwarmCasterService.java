@@ -73,6 +73,8 @@ public final class SwarmCasterService {
         ServerPlayer owner = level.getServer().getPlayerList().getPlayer(node.ownerId());
         if (owner == null || owner.level() != level || !owner.isAlive() || !isSwarm(owner)
                 || attacker.isAlliedTo(owner) || owner.distanceToSqr(node) > 25.0) return false;
+        // A player-controlled parasite is not a wild AI attacker.
+        if (ParasiteSavedData.get(level.getServer()).ownerOf(attacker.getUUID()) != null) return false;
         var controlled = MentalDominatorSavedData.get(level.getServer()).controlled(attacker.getUUID());
         return controlled == null || controlled.linkState() != MentalDominatorSavedData.LinkState.ACTIVE;
     }
@@ -146,6 +148,9 @@ public final class SwarmCasterService {
         if (enemy == null || !enemy.isAlive() || owner.level() != enemy.level()
                 || owner.distanceToSqr(enemy) > TARGET_RANGE * TARGET_RANGE
                 || owner.isAlliedTo(enemy) || enemy.isAlliedTo(owner)) return false;
+        // Match the existing PvE target exclusion for controlled creatures.
+        // The automatic swarm must not treat another player's occupied host as a wild monster.
+        if (ParasiteSavedData.get(owner.getServer()).ownerOf(enemy.getUUID()) != null) return false;
         var controlled = MentalDominatorSavedData.get(owner.getServer()).controlled(enemy.getUUID());
         return controlled == null || controlled.linkState() != MentalDominatorSavedData.LinkState.ACTIVE;
     }
@@ -485,16 +490,22 @@ public final class SwarmCasterService {
         if (owner == null || !isSwarm(owner)) return true;
         if (attacker == null) return false;
         if (attacker.getUUID().equals(owner.getUUID())) return true;
-        if (attacker instanceof SwarmNodeEntity other && other.ownerId() != null)
-            return other.ownerId().equals(node.ownerId());
-        if (attacker instanceof PuppetEntity puppet && node.ownerId().equals(puppet.puppetOwner()))
-            return true;
-        if (attacker instanceof TamableAnimal tame && node.ownerId().equals(tame.getOwnerUUID()))
-            return true;
+        if (owner.isAlliedTo(attacker) || attacker.isAlliedTo(owner)) return true;
+        UUID controller = null;
+        if (attacker instanceof SwarmNodeEntity other) controller = other.ownerId();
+        if (attacker instanceof PuppetEntity puppet) controller = puppet.puppetOwner();
+        if (attacker instanceof TamableAnimal tame && tame.getOwnerUUID() != null)
+            controller = tame.getOwnerUUID();
         var controlled = MentalDominatorSavedData.get(level.getServer()).controlled(attacker.getUUID());
-        if (controlled != null && controlled.ownerId().equals(node.ownerId())
-                && controlled.linkState() == MentalDominatorSavedData.LinkState.ACTIVE) return true;
-        return owner.isAlliedTo(attacker);
+        if (controlled != null && controlled.linkState() == MentalDominatorSavedData.LinkState.ACTIVE)
+            controller = controlled.ownerId();
+        UUID parasite = ParasiteSavedData.get(level.getServer()).ownerOf(attacker.getUUID());
+        if (parasite != null) controller = parasite;
+        if (controller == null) return false;
+        if (controller.equals(node.ownerId())) return true;
+        ServerPlayer otherOwner = level.getServer().getPlayerList().getPlayer(controller);
+        // Missing owner information must not permit an automatic friendly-fire hit.
+        return otherOwner == null || owner.isAlliedTo(otherOwner) || otherOwner.isAlliedTo(owner);
     }
 
     public static void onProjectile(ProjectileImpactEvent event) {

@@ -215,6 +215,14 @@ public final class ParasiteRules {
         return (int) Math.max(Math.ceil(spec.intrusionTicks() * .55),
                 Math.ceil(spec.intrusionTicks() * bdFactor * passive));
     }
+    /** Resistance only applies to the real receiving body during a valid held intrusion. */
+    public static double infiltrationDamageFactor(PlayerClassProfile profile, boolean infiltrating) {
+        if (!infiltrating || profile == null
+                || profile.currentClass().orElse(null) != ClassId.PARASITE_MORPHER) return 1.0;
+        int rank = Math.max(0, Math.min(25, rank(profile, "infiltration_resistance")));
+        return 1.0 - .003 * rank;
+    }
+
     public static int lockoutTicks(PlayerClassProfile profile) {
         return Math.max(900, 1200 - 10 * rank(profile, "survival_transfer"));
     }

@@ -76,6 +76,25 @@ public final class ParasiteFoundationVerifier {
                 new Vec3(14, 51, 1)).equals(new Vec3(14, 53, 1)),
                 "teleport projects the mounted player seat with the original host");
         PlayerClassProfile profile = new PlayerClassProfile();
+        PlayerClassProfile resistance = new PlayerClassProfile();
+        resistance.select(ClassId.PARASITE_MORPHER);
+        var resistanceSkill = GraphSkillTreeCatalog.tree(ClassId.PARASITE_MORPHER)
+                .skills().get("infiltration_resistance");
+        java.util.Set<String> resistanceNodes = new java.util.HashSet<>();
+        check(ParasiteRules.infiltrationDamageFactor(resistance, true) == 1.0,
+                "rank zero does not mitigate damage");
+        for (var segment : resistanceSkill.segments()) resistanceNodes.add(segment.majorNodeId());
+        resistance.updateProgress(ClassId.PARASITE_MORPHER,
+                resistance.progress(ClassId.PARASITE_MORPHER).withGraphTree(
+                        0, resistanceNodes, GraphSkillTreeCatalog.CURRENT_VERSION));
+        check(ParasiteRules.rank(resistance, "infiltration_resistance") == 25
+                && Math.abs(ParasiteRules.infiltrationDamageFactor(resistance, true) - .925) < 1e-6,
+                "all equivalent major ranks yield exactly 7.5 percent intrusion resistance");
+        check(ParasiteRules.infiltrationDamageFactor(resistance, false) == 1.0,
+                "ordinary human/host combat and exit channel get no intrusion resistance");
+        resistance.select(ClassId.PACT_CASTER);
+        check(ParasiteRules.infiltrationDamageFactor(resistance, true) == 1.0,
+                "another active class cannot borrow parasite resistance");
         var pig = ParasiteRules.supported(ResourceLocation.parse("minecraft:pig"));
         var cow = ParasiteRules.supported(ResourceLocation.parse("minecraft:cow"));
         var zombie = ParasiteRules.supported(ResourceLocation.parse("minecraft:zombie"));

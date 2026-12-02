@@ -206,6 +206,8 @@ public final class ParasiteService {
 
     public static void onRespawn(ServerPlayer player) {
         if (player.getServer() == null) return;
+        CHANNELS.remove(player.getUUID());
+        MOTIONS.remove(player.getUUID());
         end(player, false);
         applyHumanStats(player);
         syncView(player);
@@ -268,6 +270,26 @@ public final class ParasiteService {
         host.hurt(event.getSource(), event.getAmount());
     }
 
+    private static void interruptIntrusion(ServerPlayer owner, LivingDamageEvent.Pre event,
+                                          boolean actualBody) {
+        if (event.getNewDamage() <= 0 || !actualBody || !owner.isAlive()) return;
+        Channel ch = CHANNELS.get(owner.getUUID());
+        if (ch == null || !ch.pressed || ch.exit || ch.target == null) return;
+        var profile = ClassProfileSavedData.get(owner.getServer()).profile(owner.getUUID());
+        if (ch.lostTicks == 0 && ParasiteRules.rank(profile, "infiltration_resistance") > 0) {
+            // Revalidate the target at the damage event, not just a stale R key state.
+            Mob target = aimed(owner);
+            boolean valid = target != null && target.getUUID().equals(ch.target)
+                    && eligible(owner, target, false);
+            if (valid) {
+                double factor = ParasiteRules.infiltrationDamageFactor(profile, true);
+                event.setNewDamage((float)(event.getNewDamage() * factor));
+            }
+        }
+        // Resistance never grants immunity or bypasses the existing interruption.
+        ch.ticks = Math.max(0, ch.ticks - (ch.anchored ? 2 : 8));
+    }
+
     public static void onDamage(LivingDamageEvent.Pre event) {
         if (event.getEntity().level().isClientSide() || event.getEntity().level().getServer() == null) return;
         Entity source = event.getSource().getEntity();
@@ -295,9 +317,10 @@ public final class ParasiteService {
         }
         if (event.getEntity() instanceof ServerPlayer victim && current(victim)
                 && event.getNewDamage() > 0) {
-            Channel ch = CHANNELS.get(victim.getUUID());
-            if (ch != null && !ch.exit)
-                ch.ticks = Math.max(0, ch.ticks - (ch.anchored ? 2 : 8));
+            // A mounted player hit is redirected to the host by onIncomingDamage.
+            // Never apply the passive twice, or to a stranded passenger body.
+            interruptIntrusion(victim, event,
+                    ParasiteSavedData.get(victim.getServer()).player(victim.getUUID()).host() == null);
         }
         if (event.getEntity() instanceof Mob host && host.getPersistentData().contains(MARK)) {
             UUID ownerId = hostOwner(host);
@@ -315,9 +338,7 @@ public final class ParasiteService {
                     ParasiteAbilityService.interruptOnDamage(owner, host, event.getNewDamage());
                     if (ParasiteAbilityService.awakened(owner, host))
                         event.setNewDamage(Math.min(2000.0F, event.getNewDamage() * 1.15F));
-                    Channel ch = CHANNELS.get(owner.getUUID());
-                    if (ch != null && !ch.exit && event.getNewDamage() > 0)
-                        ch.ticks = Math.max(0, ch.ticks - (ch.anchored ? 2 : 8));
+                    interruptIntrusion(owner, event, owner.getVehicle() == host);
                 }
             }
         }
@@ -359,6 +380,11 @@ public final class ParasiteService {
     }
 
     public static void onDeath(LivingDeathEvent event) {
+        if (event.isCanceled()) return;
+        if (event.getEntity() instanceof ServerPlayer player) {
+            CHANNELS.remove(player.getUUID());
+            MOTIONS.remove(player.getUUID());
+        }
         if (!event.getEntity().level().isClientSide()) awardHostCombat(event);
         if (!(event.getEntity() instanceof Mob host) || host.level().isClientSide()
                 || !host.getPersistentData().contains(MARK)) return;

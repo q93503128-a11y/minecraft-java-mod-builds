@@ -13,6 +13,27 @@ public final class BarrierRulesVerifier {
     public static void main(String[] args) {
         PlayerClassProfile profile = new PlayerClassProfile();
         same(3, BarrierRules.capacity(profile));
+        var deployment = GraphSkillTreeCatalog.tree(ClassId.BARRIER_CASTER).skills().get("multiple_deployment");
+        java.util.Set<String> deploymentNodes = new java.util.HashSet<>();
+        PlayerClassProfile expanded = new PlayerClassProfile();
+        expanded.select(ClassId.BARRIER_CASTER);
+        int equivalentRanks = 0;
+        for (var segment : deployment.segments()) {
+            deploymentNodes.add(segment.majorNodeId());
+            equivalentRanks += segment.oldRankTo() - segment.oldRankFrom() + 1;
+            expanded.updateProgress(ClassId.BARRIER_CASTER,
+                    expanded.progress(ClassId.BARRIER_CASTER).withGraphTree(
+                            0, deploymentNodes, GraphSkillTreeCatalog.CURRENT_VERSION));
+            same(3 + (equivalentRanks >= 15 ? 1 : 0) + (equivalentRanks >= 35 ? 1 : 0),
+                    BarrierRules.capacity(expanded));
+        }
+        same(35, equivalentRanks);
+        same(5, BarrierRules.capacity(expanded));
+        same(90, BarrierRules.lifetime(BarrierRules.Kind.COMPRESSION, expanded));
+        expanded.updateProgress(ClassId.BARRIER_CASTER,
+                expanded.progress(ClassId.BARRIER_CASTER).withGraphTree(
+                        0, java.util.Set.of(), GraphSkillTreeCatalog.CURRENT_VERSION));
+        same(3, BarrierRules.capacity(expanded));
         same(12, BarrierRules.reach(profile));
         same(360, BarrierRules.lifetime(BarrierRules.Kind.DEFENSE, profile));
         same(280, BarrierRules.lifetime(BarrierRules.Kind.ISOLATION, profile));
