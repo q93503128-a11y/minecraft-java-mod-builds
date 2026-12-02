@@ -25,6 +25,7 @@ public final class SkillTreeService {
             return;
         }
         SkillTreeAttributeService.apply(player, active, profile.progress(active));
+        if (active == ClassId.PACT_CASTER) PactBlessingService.apply(player);
         send(player, profile, active, SkillTreeStatePayload.Result.OPEN);
     }
 
@@ -63,6 +64,7 @@ public final class SkillTreeService {
             profile.updateProgress(active, progress.withGraphTree((int) refund, Set.of(), GraphSkillTreeCatalog.CURRENT_VERSION));
             savedData.setDirty();
             SkillTreeAttributeService.apply(player, active, profile.progress(active));
+        if (active == ClassId.PACT_CASTER) PactBlessingService.apply(player);
             send(player, profile, active, SkillTreeStatePayload.Result.RESET);
             return;
         }
@@ -90,6 +92,7 @@ public final class SkillTreeService {
                 progress.skillPoints() - node.cost(), updatedNodes, GraphSkillTreeCatalog.CURRENT_VERSION));
         savedData.setDirty();
         SkillTreeAttributeService.apply(player, active, profile.progress(active));
+        if (active == ClassId.PACT_CASTER) PactBlessingService.apply(player);
         send(player, profile, active, SkillTreeStatePayload.Result.UPDATED);
     }
 

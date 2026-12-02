@@ -76,7 +76,7 @@ public final class PactTierThreeCombatService {
                 for(Mob target:targets) {
                     boolean marked=state.verdictMarks.getOrDefault(target.getUUID(),0L)>tick;
                     double modifier=marked?1.25:1.0;
-                    if(hit(player,patron,target,28*modifier)) {
+                    if(PactCombatService.activeImpact(player,target,patron,28*modifier)) {
                         landed++;
                         if(marked && proofTarget==null)proofTarget=target;
                         if(secondary==null && target!=proofTarget)secondary=target;
@@ -89,7 +89,7 @@ public final class PactTierThreeCombatService {
                 }
                 if(landed>=2 && secondary!=null && secondary.isAlive()
                         && tick>=state.verdictEchoReady) {
-                    hit(player,patron,secondary,6+2*stage);
+                    PactCombatService.activeImpact(player,secondary,patron,6+2*stage);
                     state.verdictEchoReady=tick+120;
                 }
                 return true;
@@ -102,12 +102,12 @@ public final class PactTierThreeCombatService {
                 Mob proofTarget=null;
                 for(Mob target:targets) {
                     boolean marked=state.fireMarks.getOrDefault(target.getUUID(),0L)>tick;
-                    if(hit(player,patron,target,30)) {
+                    if(PactCombatService.activeImpact(player,target,patron,30)) {
                         landed++;
                         if(marked) {
                             if(proofTarget==null)proofTarget=target;
                             if(chained<3+(stage>=2?1:0) && target.isAlive()) {
-                                hit(player,patron,target,8+2*stage);
+                                PactCombatService.activeImpact(player,target,patron,8+2*stage);
                                 chained++;
                             }
                         }
@@ -126,8 +126,7 @@ public final class PactTierThreeCombatService {
                 double focus=PactBlessingService.focusFactor(
                         ClassProfileSavedData.get(player.getServer()).profile(player.getUUID()));
                 int stage=depth(player,"taron");
-                state.stoneIntegrity=34.0*relation*focus*
-                        PactBlessingService.deepeningFactor(patron,stage);
+                state.stoneIntegrity=PactCombatService.activePower(player,patron,34);
                 state.stoneUntil=tick+180+20L*stage;
                 state.stoneShatterFollowupUntil=0;
                 return true;
@@ -141,7 +140,7 @@ public final class PactTierThreeCombatService {
                 int landed=0;
                 Mob proofTarget=null;
                 for(Mob target:targets) {
-                    if(hit(player,patron,target,28*(shatteredResponse?1.25:1.0))) {
+                    if(PactCombatService.activeImpact(player,target,patron,28*(shatteredResponse?1.25:1.0))) {
                         landed++;
                         if(proofTarget==null)proofTarget=target;
                         target.knockback(.35+.05*stage,player.getX()-target.getX(),
@@ -159,15 +158,15 @@ public final class PactTierThreeCombatService {
                 var observations=PactSavedData.get(player.getServer()).player(player.getUUID()).observations();
                 boolean fresh=!state.lastObserved.isBlank() && state.recordAdaptUntil>tick
                         && observations.contains(state.lastObserved);
-                if(!hit(player,patron,target,25))return false;
+                if(!PactCombatService.activeImpact(player,target,patron,25))return false;
                 int stage=depth(player,"arken");
                 if(fresh)
                     PactDeepeningService.record(player,"arken","observed_record_reprise",target);
                 if(!observations.isEmpty()) {
                     String recent=observations.get(observations.size()-1);
                     switch(recent) {
-                        case "melee" -> {if(target.isAlive())hit(player,patron,target,3+stage);}
-                        case "projectile" -> {if(target.isAlive())hit(player,patron,target,4+stage);}
+                        case "melee" -> {if(target.isAlive())PactCombatService.activeImpact(player,target,patron,3+stage);}
+                        case "projectile" -> {if(target.isAlive())PactCombatService.activeImpact(player,target,patron,4+stage);}
                         case "fire" -> {if(target.isAlive())target.setRemainingFireTicks(
                                 Math.max(target.getRemainingFireTicks(),40+15*stage));}
                         case "impact" -> {if(target.isAlive())target.knockback(.6+.1*stage,
@@ -176,7 +175,7 @@ public final class PactTierThreeCombatService {
                     }
                     if(fresh && stage>=2 && !state.lastRepriseProfile.isBlank()
                             && !state.lastRepriseProfile.equals(recent) && target.isAlive())
-                        hit(player,patron,target,6);
+                        PactCombatService.activeImpact(player,target,patron,6);
                     if(fresh)state.lastRepriseProfile=recent;
                 }
                 state.focusUntil=tick+100+20L*stage;

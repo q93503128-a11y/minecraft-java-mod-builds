@@ -34,9 +34,11 @@ public final class PactCombatService {
     private static MinecraftServer activeServer;
     private static final Map<UUID, Battle> BATTLES = new HashMap<>();
     private record TimedHit(Mob target, long due) {}
-    private record Ward(UUID owner, UUID protectedId, long until) {}
+    private record Ward(UUID owner, UUID protectedId, long until, double factor) {}
     private static final class Battle {
         int page;
+        String lastActivePatron;
+        long lastActiveTick = -1L, wovenUntil, wovenReadyAt;
         long starredUntil, stepUntil, guardianUntil, bulwarkUntil, lastGuard, lastBulwark;
         long emberUntil, lastEmberHeal, lastIsaelAnswer;
         long lastWardFaith=-1000L;
@@ -104,7 +106,15 @@ public final class PactCombatService {
             tell(player,"message.anomalousclasses.pact.cooldown",(remain+999)/1000);return;
         }
         if (!cast(player,patron,spell)) return;
-        cooldowns.cooldown(player.getUUID(),key, now+spell.cooldownSeconds()*1000L);
+        var profile = ClassProfileSavedData.get(player.getServer()).profile(player.getUUID());
+        long tick = player.getServer().getTickCount();
+        state.lastActivePatron = patron.id();
+        state.lastActiveTick = tick;
+        int woven = PactPassiveRules.rank(profile, "woven_arms");
+        if (woven > 0 && tick >= state.wovenReadyAt)
+            state.wovenUntil = tick + PactPassiveRules.wovenWindow(woven);
+        cooldowns.cooldown(player.getUUID(),key, now+PactPassiveRules.cooldownMillis(
+                spell.cooldownSeconds(), PactPassiveRules.rank(profile, "ritual_cycle"), patron.tier()));
         tell(player,"message.anomalousclasses.pact.cast",
                 Component.translatable("pact_ability.anomalousclasses."+spell.id()));
     }
@@ -121,6 +131,36 @@ public final class PactCombatService {
         return (float)Math.min(10000.0,damage * PactBlessingService.relationFactor(bond.relation())
                 * PactBlessingService.deepeningFactor(patron,bond.deepening())
                 * PactBlessingService.focusFactor(profile));
+    }
+    /** Only explicit casts use this path; automatic patron procs retain their previous power. */
+    static float activePower(ServerPlayer player, PactCatalog.Patron patron, double base) {
+        var profile = ClassProfileSavedData.get(player.getServer()).profile(player.getUUID());
+        var bonds = PactSavedData.get(player.getServer()).player(player.getUUID());
+        var bond = bonds.bond(patron.id());
+        if (bond == null || !PactService.isPact(player)) return 0;
+        Battle state = battle(player);
+        long tick = player.getServer().getTickCount();
+        int dual = PactPassiveRules.rank(profile, "dual_attunement");
+        boolean linked = dual > 0 && state.lastActivePatron != null
+                && !state.lastActivePatron.equals(patron.id()) && bonds.has(state.lastActivePatron)
+                && state.lastActiveTick >= 0 && tick >= state.lastActiveTick
+                && tick - state.lastActiveTick <= PactPassiveRules.dualWindow(dual);
+        double relation = PactPassiveRules.relationPower(PactBlessingService.relationFactor(bond.relation()),
+                PactPassiveRules.rank(profile, "relationship_resonance"));
+        return (float)Math.min(10000.0, base * relation
+                * PactBlessingService.deepeningFactor(patron, bond.deepening())
+                * PactBlessingService.focusFactor(profile)
+                * PactPassiveRules.directFactor(PactPassiveRules.rank(profile, "power_condensation"))
+                * PactPassiveRules.dualFactor(dual, linked));
+    }
+    static boolean activeImpact(ServerPlayer player, Mob mob, PactCatalog.Patron patron, double damage) {
+        return impactAmount(player, mob, activePower(player, patron, damage));
+    }
+    static boolean impactAmount(ServerPlayer player, Mob mob, float amount) {
+        if (amount <= 0 || !Float.isFinite(amount)) return false;
+        boolean landed = mob.hurt(player.damageSources().source(DamageTypes.MAGIC, player), amount);
+        if (landed) CombatTracker.markOwnedCombat(player);
+        return landed;
     }
     static Mob aimed(ServerPlayer player,double reach) {
         Vec3 eye=player.getEyePosition();
@@ -172,7 +212,7 @@ public final class PactCombatService {
             case "mark" -> {
                 Mob target=aimed(owner,16);
                 if (target==null) return noTarget(owner);
-                if (impact(owner,target,patron,7))
+                if (activeImpact(owner,target,patron,7))
                     state.marks.put(target.getUUID(),now+160+depth(owner,"isael")*30L);
                 return true;
             }
@@ -190,7 +230,8 @@ public final class PactCombatService {
                         target=ally; break;
                     }
                 }
-                state.ward=new Ward(owner.getUUID(),target.getUUID(),now+120);
+                state.ward=new Ward(owner.getUUID(),target.getUUID(),now+120,
+                        activePower(owner,patron,1.0) / Math.max(.0001,power(owner,patron,1.0)));
                 return true;
             }
             case "ashen_strike" -> {
@@ -201,21 +242,21 @@ public final class PactCombatService {
                     tell(owner,"message.anomalousclasses.pact.need_health");return false;
                 }
                 owner.setHealth(owner.getHealth()-cost);
-                boolean landed=impact(owner,target,patron,12);
+                boolean landed=activeImpact(owner,target,patron,12);
                 if (landed) PactDeepeningService.record(owner,"velkan","ashen_strike_landed",target);
                 int level=depth(owner,"velkan");
                 int splash=level==2?4:3;
                 for (Mob other:owner.serverLevel().getEntitiesOfClass(Mob.class,
                         target.getBoundingBox().inflate(splash),m->m!=target&&enemy(owner,m))) {
                     if (other.distanceToSqr(target)<=splash*splash)
-                        impact(owner,other,patron,5+level);
+                        activeImpact(owner,other,patron,5+level);
                 }
                 return true;
             }
             case "giants_fist" -> {
                 Mob target=aimed(owner,3.5);
                 if (target==null) return noTarget(owner);
-                if (impact(owner,target,patron,10)) {
+                if (activeImpact(owner,target,patron,10)) {
                     target.knockback(.7+.1*depth(owner,"urgen"),
                             owner.getX()-target.getX(),owner.getZ()-target.getZ());
                     state.urgenComboUntil=now+100;
@@ -229,7 +270,7 @@ public final class PactCombatService {
                 double bonus=level==2 && state.urgenComboUntil>now ? 4 : 0;
                 Mob firstHit=null;
                 for (Mob target:targets)
-                    if (impact(owner,target,patron,9+bonus)) {
+                    if (activeImpact(owner,target,patron,9+bonus)) {
                         if(firstHit==null)firstHit=target;
                         target.knockback(.4,owner.getX()-target.getX(),owner.getZ()-target.getZ());
                     }
@@ -268,7 +309,7 @@ public final class PactCombatService {
                 if (target==null) return noTarget(owner);
                 boolean chained=state.starredUntil>now;
                 double bonus=chained ? 1.25+.1*depth(owner,"ridna"):1.0;
-                if (impact(owner,target,patron,9*bonus)) {
+                if (activeImpact(owner,target,patron,9*bonus)) {
                     if(chained)PactDeepeningService.record(owner,"ridna","star_step_starlight_combo",target);
                     state.starredUntil=0;
                 }
@@ -297,6 +338,11 @@ public final class PactCombatService {
         long now=player.getServer().getTickCount();
         float value=event.getNewDamage();
         if (value<=0) return;
+        var profile = ClassProfileSavedData.get(player.getServer()).profile(player.getUUID());
+        if (PactSavedData.get(player.getServer()).player(player.getUUID()).count()>0
+                && event.getSource().getEntity() instanceof Mob hostile && enemy(player,hostile)
+                && !event.getSource().is(DamageTypeTags.BYPASSES_ARMOR))
+            value *= (float)PactPassiveRules.resistanceFactor(PactPassiveRules.rank(profile,"crisis_resistance"));
         if (owned(player,"ridna") && event.getSource().is(DamageTypes.FALL)) value*=.7F;
         if (owned(player,"ridna") && state.stepUntil>now) value*=.85F;
         if (owned(player,"velkan") && event.getSource().is(DamageTypeTags.IS_FIRE)) value*=.8F;
@@ -316,6 +362,19 @@ public final class PactCombatService {
             Battle combat=battle(attacker);
             long now=attacker.getServer().getTickCount();
             double factor=1.0;
+            var profile = ClassProfileSavedData.get(attacker.getServer()).profile(attacker.getUUID());
+            int woven = PactPassiveRules.rank(profile,"woven_arms");
+            var weapon = attacker.getMainHandItem();
+            boolean meleeWeapon = weapon.is(net.minecraft.tags.ItemTags.SWORDS)
+                    || weapon.is(net.minecraft.tags.ItemTags.AXES)
+                    || weapon.is(net.minecraft.world.item.Items.TRIDENT)
+                    || weapon.is(net.minecraft.world.item.Items.MACE);
+            if (woven>0 && meleeWeapon && event.getNewDamage()>0
+                    && now<combat.wovenUntil && now>=combat.wovenReadyAt) {
+                factor *= PactPassiveRules.wovenFactor(woven);
+                combat.wovenUntil=0;
+                combat.wovenReadyAt=now+PactPassiveRules.WOVEN_REUSE_TICKS;
+            }
             if (owned(attacker,"velkan") && combat.emberUntil>now) factor*=1.1;
             if (owned(attacker,"isael") && combat.marks.getOrDefault(
                     event.getEntity().getUUID(),0L)>now) factor*=1.2;
@@ -335,7 +394,7 @@ public final class PactCombatService {
             var source=event.getSource().getEntity();
             if (source==owner || source!=null&&owner.isAlliedTo(source)) continue;
             float before=event.getNewDamage();
-            float reduction=Math.min(10F,before*(.35F+.05F*depth(owner,"isael")));
+            float reduction=(float)Math.min(before,Math.min(10F,before*(.35F+.05F*depth(owner,"isael")))*ward.factor());
             if (reduction<=0) continue;
             event.setNewDamage(Math.max(0,before-reduction));
             state.ward=null;

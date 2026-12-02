@@ -335,7 +335,18 @@ tasks.register('verifyPactTierFourDeepening', Exec) {
     }
 }
 
+tasks.register('verifyPactPassiveRules', Exec) {
+    group = 'verification'
+    description = 'Checks existing Pact passive coefficients and graph integration boundaries.'
+    dependsOn tasks.named('classes')
+    doFirst {
+        commandLine 'java', '-cp', sourceSets.main.runtimeClasspath.asPath,
+                file('tools/PactPassiveRulesVerifier.java').absolutePath
+    }
+}
+
 tasks.named('check') {
+    dependsOn tasks.named('verifyPactPassiveRules')
     dependsOn tasks.named('verifyPactTierFourDeepening')
     dependsOn tasks.named('verifyPactTierThreeDeepening')
     dependsOn tasks.named('verifyPactNereaSanctum')

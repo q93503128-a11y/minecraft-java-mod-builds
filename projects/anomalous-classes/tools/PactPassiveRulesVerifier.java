@@ -1,0 +1,33 @@
+import kr.moonseungjun.anomalousclasses.state.PactPassiveRules;
+
+public final class PactPassiveRulesVerifier {
+    static void same(double expected, double actual) {
+        if (!Double.isFinite(actual) || Math.abs(expected-actual)>1e-6)
+            throw new AssertionError(expected+" != "+actual);
+    }
+    public static void main(String[] args) {
+        same(1,PactPassiveRules.healthFactor(0));
+        same(1.135,PactPassiveRules.healthFactor(30));
+        same(1.15,PactPassiveRules.attackFactor(30));
+        same(.925,PactPassiveRules.resistanceFactor(30));
+        same(1.15,PactPassiveRules.directFactor(30));
+        same(1.15,PactPassiveRules.wovenFactor(30));
+        same(1.2875,PactPassiveRules.relationPower(1.25,30));
+        same(.75,PactPassiveRules.relationPower(.75,30));
+        same(1,PactPassiveRules.relationPower(1,30));
+        same(1.2875,PactPassiveRules.deepenedBlessing(1.25,30));
+        same(1,PactPassiveRules.deepenedBlessing(1,30));
+        same(1.12,PactPassiveRules.dualFactor(30,true));
+        same(1,PactPassiveRules.dualFactor(30,false));
+        same(9100,PactPassiveRules.cooldownMillis(10,30,1));
+        same(10000,PactPassiveRules.cooldownMillis(10,30,4));
+        same(1,PactPassiveRules.directFactor(-1));
+        same(1.15,PactPassiveRules.directFactor(100));
+        same(.48875,.425*PactPassiveRules.attackFactor(30));
+        same(0,PactPassiveRules.rank(null,"power_condensation"));
+        if(PactPassiveRules.wovenWindow(30)<=PactPassiveRules.wovenWindow(1)
+                || PactPassiveRules.dualWindow(30)<=PactPassiveRules.dualWindow(1))
+            throw new AssertionError("Milestone windows");
+        System.out.println("Pact passive coefficients and boundary checks: PASS");
+    }
+}

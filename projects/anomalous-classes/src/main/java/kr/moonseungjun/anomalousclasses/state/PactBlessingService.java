@@ -27,6 +27,9 @@ public final class PactBlessingService {
         return new double[]{1.05, 1.10, 1.15, 1.20, 1.40}[focus.tier().index()];
     }
     public static double effective(PactCatalog.Patron patron, PactSavedData.Bond bond, String stat) {
+        return effective(patron, bond, stat, 0);
+    }
+    private static double effective(PactCatalog.Patron patron, PactSavedData.Bond bond, String stat, int deepeningRank) {
         double base = switch (stat) {
             case "hp" -> patron.health();
             case "attack" -> patron.attack();
@@ -41,7 +44,7 @@ public final class PactBlessingService {
             default -> 0;
         };
         return base * relationFactor(bond.relation())
-                * deepeningFactor(patron,bond.deepening());
+                * PactPassiveRules.deepenedBlessing(deepeningFactor(patron,bond.deepening()), deepeningRank);
     }
     /** Provisional first-tier rite bonus affects only the borrowed blessing. */
     public static double deepeningFactor(int depth) {
@@ -72,12 +75,21 @@ public final class PactBlessingService {
         return 1.0;
     }
     public static double combined(PactSavedData.Player state, String stat) {
+        return combined(state, stat, null);
+    }
+    public static double combined(PactSavedData.Player state, String stat, PlayerClassProfile profile) {
+        int deepeningRank = PactPassiveRules.rank(profile, "deepening_internalization");
         List<Double> bonuses = new ArrayList<>();
         for (PactSavedData.Bond b : state.bonds()) {
             PactCatalog.Patron patron = PactCatalog.get(b.id());
-            if (patron != null) bonuses.add(effective(patron, b, stat));
+            if (patron != null) bonuses.add(effective(patron, b, stat, deepeningRank));
         }
-        return PactCatalog.aggregate(bonuses);
+        double sum = PactCatalog.aggregate(bonuses);
+        return switch (stat) {
+            case "hp" -> sum * PactPassiveRules.healthFactor(PactPassiveRules.rank(profile, "flesh_inscription"));
+            case "attack" -> sum * PactPassiveRules.attackFactor(PactPassiveRules.rank(profile, "martial_attunement"));
+            default -> sum;
+        };
     }
     public static void apply(ServerPlayer player) {
         if (player.getServer() == null) return;
@@ -90,14 +102,14 @@ public final class PactBlessingService {
         if (profile.currentClass().orElse(null) == ClassId.PACT_CASTER) {
             PactSavedData.Player state = PactSavedData.get(player.getServer()).player(player.getUUID());
             double focus = focusFactor(profile);
-            add(player, HP, Attributes.MAX_HEALTH, 20.0 * combined(state,"hp") * focus,
+            add(player, HP, Attributes.MAX_HEALTH, 20.0 * combined(state,"hp",profile) * focus,
                     AttributeModifier.Operation.ADD_VALUE);
-            add(player, ATTACK, Attributes.ATTACK_DAMAGE, combined(state,"attack") * focus,
+            add(player, ATTACK, Attributes.ATTACK_DAMAGE, combined(state,"attack",profile) * focus,
                     AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
-            add(player, SPEED, Attributes.MOVEMENT_SPEED, combined(state,"speed") * focus,
+            add(player, SPEED, Attributes.MOVEMENT_SPEED, combined(state,"speed",profile) * focus,
                     AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
             add(player, KNOCKBACK, Attributes.KNOCKBACK_RESISTANCE,
-                    combined(state,"knockback"), AttributeModifier.Operation.ADD_VALUE);
+                    combined(state,"knockback",profile), AttributeModifier.Operation.ADD_VALUE);
         }
         if (oldMax > 0 && player.isAlive()) {
             float ratio = Math.clamp(oldHp / oldMax, 0, 1);
@@ -108,7 +120,7 @@ public final class PactBlessingService {
         if (!(event.getEntity() instanceof ServerPlayer player) || player.getServer() == null) return;
         PlayerClassProfile profile = ClassProfileSavedData.get(player.getServer()).profile(player.getUUID());
         if (profile.currentClass().orElse(null) != ClassId.PACT_CASTER) return;
-        double bonus = combined(PactSavedData.get(player.getServer()).player(player.getUUID()), "mining")
+        double bonus = combined(PactSavedData.get(player.getServer()).player(player.getUUID()), "mining", profile)
                 * focusFactor(profile);
         if (bonus > 0) event.setNewSpeed((float) Math.min(1000, event.getNewSpeed() * (1.0 + bonus)));
     }

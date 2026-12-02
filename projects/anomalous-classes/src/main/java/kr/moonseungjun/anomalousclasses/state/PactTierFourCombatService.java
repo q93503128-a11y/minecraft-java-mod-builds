@@ -95,11 +95,11 @@ public final class PactTierFourCombatService {
                             || offset.subtract(look.scale(forward)).lengthSqr()>25)continue;
                     boolean elite=stage>=1 && recorded && strongEnemy(player,mob);
                     if(elite)mark(s.starFoes,mob.getUUID(),now+240);
-                    if(impact(player,"nahar",mob,65)) {
+                    if(PactCombatService.activeImpact(player,mob,PactCatalog.get("nahar"),65)) {
                         landed++;
                         if(first==null)first=mob;
                         if(recorded && mob.isAlive())
-                            impact(player,"nahar",mob,16.25+5*stage);
+                            PactCombatService.activeImpact(player,mob,PactCatalog.get("nahar"),16.25+5*stage);
                     } else if(elite) s.starFoes.remove(mob.getUUID());
                 }
                 if(landed==0){hint(player,"no_target");return false;}
@@ -120,7 +120,7 @@ public final class PactTierFourCombatService {
                 for(Mob enemy:targets) {
                     boolean elite=stage>=1 && guarded && strongEnemy(player,enemy);
                     if(elite)mark(s.oathFoes,enemy.getUUID(),now+240);
-                    if(impact(player,"rakiel",enemy,52)) {
+                    if(PactCombatService.activeImpact(player,enemy,PactCatalog.get("rakiel"),52)) {
                         landed++;
                         if(first==null)first=enemy;
                         else if(extra==null)extra=enemy;
@@ -132,16 +132,14 @@ public final class PactTierFourCombatService {
                     if(stage>=2)s.oathGuardUntil=Math.max(s.oathGuardUntil,now+80);
                 }
                 if(landed>1 && extra!=null && extra.isAlive())
-                    impact(player,"rakiel",extra,10+3*stage);
+                    PactCombatService.activeImpact(player,extra,PactCatalog.get("rakiel"),10+3*stage);
                 return true;
             }
             case "continent_skin" -> {
                 var bond=PactSavedData.get(player.getServer()).player(player.getUUID()).bond("ormas");
                 var profile=ClassProfileSavedData.get(player.getServer()).profile(player.getUUID());
                 int stage=depth(player,"ormas");
-                s.continentIntegrity=55*PactBlessingService.relationFactor(bond.relation())
-                        *PactBlessingService.focusFactor(profile)
-                        *PactBlessingService.deepeningFactor(patron,stage);
+                s.continentIntegrity=PactCombatService.activePower(player,patron,55);
                 s.continentUntil=now+200+20L*stage;
                 s.continentAbsorbed=0;
                 return true;
@@ -155,7 +153,7 @@ public final class PactTierFourCombatService {
                 for(Mob enemy:PactCombatService.cone(player,8,.56,24)) {
                     boolean elite=stage>=1 && tested && strongEnemy(player,enemy);
                     if(elite)mark(s.continentFoes,enemy.getUUID(),now+240);
-                    if(impact(player,"ormas",enemy,60*(tested && stage>=2?1.25:1.0))) {
+                    if(PactCombatService.activeImpact(player,enemy,PactCatalog.get("ormas"),60*(tested && stage>=2?1.25:1.0))) {
                         landed++;
                         if(first==null)first=enemy;
                         if(enemy.isAlive())enemy.knockback(.45+.05*stage,
@@ -171,7 +169,7 @@ public final class PactTierFourCombatService {
             case "first_root" -> {
                 int stage=depth(player,"viar"),landed=0;
                 for(Mob enemy:PactCombatService.cone(player,11+stage,.73,24)) {
-                    if(impact(player,"viar",enemy,54)) {
+                    if(PactCombatService.activeImpact(player,enemy,PactCatalog.get("viar"),54)) {
                         landed++;
                         if(enemy.isAlive()) {
                             mark(s.rootedFoes,enemy.getUUID(),now+160);
