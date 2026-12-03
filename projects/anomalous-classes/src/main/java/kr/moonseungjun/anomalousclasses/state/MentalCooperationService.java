@@ -28,7 +28,8 @@ public final class MentalCooperationService {
         CHAINS.entrySet().removeIf(e->t-e.getValue().touched>=120);
     }
     static boolean resting(MinecraftServer s,UUID id){ensure(s);return now(s)-COMBAT.getOrDefault(id,now(s)-100)>=100;}
-    static void clearOwner(UUID id){ORDERS.entrySet().removeIf(e->e.getValue().owner().equals(id));CHAINS.keySet().removeIf(k->k.owner().equals(id));}
+    static void clearOwner(UUID id){ORDERS.entrySet().removeIf(e->e.getValue().owner().equals(id));
+        CHAINS.forEach((key,chain)->{if(key.owner().equals(id)){chain.hits.clear();chain.armedUntil=0;}});}
     private static int rank(ServerPlayer p){return MentalDominatorRules.passiveRanks(ClassProfileSavedData.get(p.getServer()).profile(p.getUUID()),"distributed_attunement");}
     private static boolean valid(ServerPlayer owner,LivingEntity target){return owner!=null&&owner.isAlive()&&MentalDominatorService.isMental(owner)&&target instanceof Mob&&MentalDominatorService.isValidCombatTarget(owner,target);}
     private static void issue(ServerPlayer owner,LivingEntity target,int count){
@@ -47,22 +48,27 @@ public final class MentalCooperationService {
     static void onPost(LivingDamageEvent.Post event){
         var victim=event.getEntity();var s=victim.level().getServer();if(s==null||victim.level().isClientSide()||event.getNewDamage()<=0)return;
         ensure(s);long t=now(s);Entity actor=event.getSource().getEntity();
-        COMBAT.put(victim.getUUID(),t);if(actor!=null)COMBAT.put(actor.getUUID(),t);
+        var data=MentalDominatorSavedData.get(s);
+        if(victim instanceof ServerPlayer v&&MentalDominatorService.isMental(v)||data.controlled(victim.getUUID())!=null)COMBAT.put(victim.getUUID(),t);
+        if(actor!=null&&(actor instanceof ServerPlayer a&&MentalDominatorService.isMental(a)||data.controlled(actor.getUUID())!=null))COMBAT.put(actor.getUUID(),t);
         if(actor instanceof ServerPlayer owner&&MentalDominatorService.isMental(owner)&&rank(owner)>=10&&event.getSource().is(DamageTypes.PLAYER_ATTACK))issue(owner,victim,2);
         if(victim instanceof ServerPlayer owner&&MentalDominatorService.isMental(owner)&&rank(owner)>=20&&actor instanceof LivingEntity attacker&&valid(owner,attacker)&&t>=DEFEND_READY.getOrDefault(owner.getUUID(),0L)){DEFEND_READY.put(owner.getUUID(),t+160);issue(owner,attacker,1);}
         if(!(actor instanceof Mob))return;var record=MentalDominatorSavedData.get(s).controlled(actor.getUUID());
         if(record==null||record.linkState()!=MentalDominatorSavedData.LinkState.ACTIVE)return;
         ServerPlayer owner=s.getPlayerList().getPlayer(record.ownerId());if(!valid(owner,victim)||rank(owner)<30)return;
         Chain c=CHAINS.computeIfAbsent(new Key(owner.getUUID(),victim.getUUID()),unused->new Chain());c.touched=t;
-        if(t<c.readyAt||c.armedUntil>t)return;c.hits.entrySet().removeIf(e->t-e.getValue()>80);c.hits.put(actor.getUUID(),t);
+        if(c.armedUntil>t){c.armedUntil=0;return;}
+        if(t<c.readyAt)return;c.hits.entrySet().removeIf(e->t-e.getValue()>80);c.hits.put(actor.getUUID(),t);
         if(c.hits.size()>=3){c.armedUntil=t+80;c.readyAt=t+120;c.hits.clear();}
     }
     static void onPre(LivingDamageEvent.Pre event){
         var victim=event.getEntity();var s=victim.level().getServer();if(s==null||event.getNewDamage()<=0||victim.level().isClientSide())return;
         ensure(s);Entity actor=event.getSource().getEntity();if(actor==null||ClassCombatAuthority.blocks(s,actor,victim))return;
-        ServerPlayer owner=ClassCombatAuthority.onlineOwner(s,actor);
+        var record=MentalDominatorSavedData.get(s).controlled(actor.getUUID());
+        if(record==null||record.linkState()!=MentalDominatorSavedData.LinkState.ACTIVE)return;
+        ServerPlayer owner=s.getPlayerList().getPlayer(record.ownerId());
         if(!valid(owner,victim)||rank(owner)<30)return;
         Chain c=CHAINS.get(new Key(owner.getUUID(),victim.getUUID()));
-        if(c!=null&&c.armedUntil>now(s)){c.armedUntil=0;event.setNewDamage(event.getNewDamage()*1.08F);}
+        if(c!=null&&c.armedUntil>now(s)){event.setNewDamage(event.getNewDamage()*1.08F);}
     }
 }

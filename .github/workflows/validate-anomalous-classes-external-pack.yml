@@ -103,9 +103,12 @@ jobs:
                   proc.stdin.flush()
                   try:
                       proc.wait(timeout=45)
+                      if proc.returncode != 0:
+                          success = False
                   except subprocess.TimeoutExpired:
                       proc.kill()
                       proc.wait(timeout=20)
+                      success = False
           lines = logfile.read_text(encoding="utf-8", errors="replace").splitlines()
           print("\n".join(lines[-140:]))
           for jar in sorted((work / "mods").glob("*.jar")):

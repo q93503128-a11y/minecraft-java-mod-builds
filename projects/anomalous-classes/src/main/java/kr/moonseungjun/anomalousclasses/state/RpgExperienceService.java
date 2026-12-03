@@ -72,6 +72,10 @@ public final class RpgExperienceService {
         award(player, xp);
     }
 
+    public static boolean excludedDeath(LivingDeathEvent event){
+        return EXCLUDED_DEATHS.contains(event)||event.getEntity().getPersistentData().getBoolean("anomalousclasses_trial_guardian")
+            ||event.getEntity() instanceof PuppetEntity||event.getEntity() instanceof SwarmNodeEntity;
+    }
     public static void onLivingDeath(LivingDeathEvent event) {
         if (EXCLUDED_DEATHS.remove(event) || event.isCanceled() || event.getEntity().getPersistentData().getBoolean("anomalousclasses_trial_guardian")
                 || !(event.getEntity() instanceof Mob victim)

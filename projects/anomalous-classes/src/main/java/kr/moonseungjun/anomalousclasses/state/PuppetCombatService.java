@@ -92,18 +92,22 @@ public final class PuppetCombatService {
         // occupies the line between that player and a hostile damage origin.
         if (!(victim instanceof ServerPlayer player) || actor == null || actor == victim
                 || event.getNewDamage() <= 0.0F) return;
-        Vec3 sourcePosition = source.getDirectEntity() != null
-                ? source.getDirectEntity().position() : actor.position();
-        Vec3 direction = sourcePosition.subtract(victim.position());
-        direction = new Vec3(direction.x, 0, direction.z);
+        Vec3 hitPoint=victim.position().add(0,victim.getBbHeight()*.55,0);
+        Vec3 sourcePosition=actor instanceof LivingEntity living?living.getEyePosition():actor.position();
+        if(source.getDirectEntity() instanceof net.minecraft.world.entity.projectile.Projectile projectile){
+            Vec3 velocity=projectile.getDeltaMovement();
+            if(velocity.lengthSqr()<1.0e-6)return;
+            hitPoint=projectile.position();
+            sourcePosition=hitPoint.subtract(velocity.normalize().scale(Math.min(GUARD_DISTANCE+1,velocity.length())));
+        }
+        Vec3 direction = sourcePosition.subtract(hitPoint);
         double lengthSquared = direction.lengthSqr();
         if (lengthSquared < 0.09) return;
         for (PuppetEntity shield : level.getEntitiesOfClass(PuppetEntity.class,
                 victim.getBoundingBox().inflate(GUARD_DISTANCE),
                 p -> p.isAlive() && p.guarding() && p.device() == PuppetBlueprint.Device.SHIELD
                         && p.puppetOwner() != null && allied(p, player))) {
-            Vec3 offset = shield.position().subtract(victim.position());
-            offset = new Vec3(offset.x, 0, offset.z);
+            Vec3 offset = shield.getBoundingBox().getCenter().subtract(hitPoint);
             double projected = offset.dot(direction) / lengthSquared;
             if (projected <= 0.05 || projected >= 0.98) continue;
             double perpendicular = offset.subtract(direction.scale(projected)).lengthSqr();
@@ -123,7 +127,12 @@ public final class PuppetCombatService {
             if (jointRanks >= 30 && shield.getBbHeight() >= 2.5
                     && source.getDirectEntity() instanceof net.minecraft.world.entity.projectile.Projectile)
                 coverage += .10;
-            if (perpendicular > coverage * coverage) continue;
+            var box=shield.getBoundingBox().inflate(Math.max(0,coverage-shield.getBbWidth()*.5),.05,Math.max(0,coverage-shield.getBbWidth()*.5));
+            var intercept=box.clip(hitPoint,sourcePosition);
+            if(intercept.isEmpty())continue;
+            var obstruction=level.clip(new net.minecraft.world.level.ClipContext(hitPoint,intercept.get(),
+                net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,player));
+            if(obstruction.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK)continue;
             // Defense takes place at this shield's actual server hitbox location.
             float blockFraction = shield.frame() == PuppetBlueprint.Frame.HEAVY ? .48F : .36F;
             event.setNewDamage(Math.max(0.0F, event.getNewDamage() * (1.0F - blockFraction)));

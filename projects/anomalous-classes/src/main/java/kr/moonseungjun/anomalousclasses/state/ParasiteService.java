@@ -316,8 +316,7 @@ public final class ParasiteService {
                     base = Math.max(base, (float) Math.max(1, inherent));
                 }
                 event.setNewDamage((float) Math.min(2000, base * multiplier));
-                trackHit(attacker, event.getEntity(), event.getNewDamage());
-                CombatTracker.markOwnedCombat(attacker);
+                // Actual applied damage is recorded in onDamagePost.
             } else if (st.host() == null) {
                 event.setNewDamage(event.getNewDamage() * .4F);
             }
@@ -860,8 +859,13 @@ public final class ParasiteService {
         syncView(owner);
     }
 
+    public static void onDamagePost(LivingDamageEvent.Post event){
+        if(event.getNewDamage()>0 && event.getSource().getEntity() instanceof ServerPlayer owner
+            && current(owner)&&activeHost(owner)!=null)trackHit(owner,event.getEntity(),event.getNewDamage());
+    }
     private static void trackHit(ServerPlayer owner, LivingEntity victim, float damage) {
-        if (!(victim instanceof Monster) || !victim.isAlive()
+        if (!(victim instanceof Monster)||victim.getPersistentData().getBoolean("anomalousclasses_trial_guardian")
+                ||ClassCombatAuthority.resolve(owner.getServer(),victim)!=null
                 || owner.isAlliedTo(victim) || damage <= 0 || !Float.isFinite(damage)) return;
         Map<UUID, Contribution> hits = CONTRIBUTIONS.computeIfAbsent(
                 owner.getUUID(), unused -> new HashMap<>());
@@ -874,7 +878,7 @@ public final class ParasiteService {
     }
 
     private static void awardHostCombat(LivingDeathEvent event) {
-        if (!(event.getEntity() instanceof Monster target)
+        if (RpgExperienceService.excludedDeath(event)||!(event.getEntity() instanceof Monster target)
                 || !(event.getSource().getEntity() instanceof ServerPlayer owner)
                 || !current(owner) || activeHost(owner) == null) return;
         Map<UUID, Contribution> hits = CONTRIBUTIONS.get(owner.getUUID());

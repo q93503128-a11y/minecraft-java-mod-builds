@@ -38,6 +38,12 @@ public final class ClassCombatAuthority {
         if(a==null||b==null||(!a.classUnit()&&!b.classUnit()))return false;
         if(a.id()==null||b.id()==null)return true;
         var pa=server.getPlayerList().getPlayer(a.id());var pb=server.getPlayerList().getPlayer(b.id());
+        if(actor instanceof ServerPlayer player && !(victim instanceof PuppetEntity)){
+            var controlled=MentalDominatorSavedData.get(server).controlled(victim.getUUID());
+            if(controlled!=null&&controlled.linkState()==MentalDominatorSavedData.LinkState.ACTIVE
+                    &&!a.id().equals(b.id())&&pa!=null&&pb!=null
+                    &&(pa.isAlliedTo(pb)||pb.isAlliedTo(pa))&&controlled.allowPlayerDamage())return false;
+        }
         return blockedOwners(server.isPvpAllowed(),a.id().equals(b.id()),
           pa!=null&&pb!=null&&(pa.isAlliedTo(pb)||pb.isAlliedTo(pa)),pa!=null&&pb!=null)
           || (victim instanceof ServerPlayer target && a.classUnit() && !canAttackPlayer(pa,target));

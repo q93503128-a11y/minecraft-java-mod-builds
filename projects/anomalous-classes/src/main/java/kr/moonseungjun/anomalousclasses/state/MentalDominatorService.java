@@ -575,7 +575,7 @@ public final class MentalDominatorService {
         if (attacker.getUUID().equals(victim.ownerId())) return true;
         if (attacker instanceof Player player) {
             ServerPlayer owner = onlineOwner(server, victim.ownerId());
-            return owner == null || owner.isAlliedTo(player);
+            return owner == null || (owner.isAlliedTo(player)&&!victim.allowPlayerDamage());
         }
         MentalDominatorSavedData.ControlledRecord attackerRecord = data.controlled(attacker.getUUID());
         if (attackerRecord != null && attackerRecord.linkState() == MentalDominatorSavedData.LinkState.ACTIVE) {

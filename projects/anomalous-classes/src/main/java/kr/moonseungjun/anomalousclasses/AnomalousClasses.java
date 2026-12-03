@@ -121,6 +121,7 @@ public final class AnomalousClasses {
         NeoForge.EVENT_BUS.addListener(PactTrialService::onDeath);
         NeoForge.EVENT_BUS.addListener(PactTrialService::onDamagePost);
         NeoForge.EVENT_BUS.addListener(PactTrialService::onDrops);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,ClassFocusService::onDrops);
         NeoForge.EVENT_BUS.addListener(PactTrialService::onExperience);
         NeoForge.EVENT_BUS.addListener(this::onLivingDamage);
         NeoForge.EVENT_BUS.addListener(MentalDominatorService::onLivingDamagePre);
@@ -129,7 +130,7 @@ public final class AnomalousClasses {
         NeoForge.EVENT_BUS.addListener(ParasiteService::onIncomingDamage);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, RpgExperienceService::snapshotDeath);
         NeoForge.EVENT_BUS.addListener(ParasiteService::onDeath);
-        NeoForge.EVENT_BUS.addListener(ParasiteService::onBlockBreak);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOW,ParasiteService::onBlockBreak);
         NeoForge.EVENT_BUS.addListener(ParasiteService::onEntityJoin);
         NeoForge.EVENT_BUS.addListener(ParasiteHostCombatService::onAttackEntity);
         NeoForge.EVENT_BUS.addListener(ParasiteHostReachService::onLeftClickBlock);
@@ -177,7 +178,6 @@ public final class AnomalousClasses {
     private void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
             ClassSelectionService.onPlayerRespawn(player);
-            ClassFocusService.onPlayerRespawn(player);
             MentalDominatorService.onPlayerRespawn(player);
             ParasiteService.onRespawn(player);
             ParasiteTraitService.reset(player);
@@ -192,6 +192,7 @@ public final class AnomalousClasses {
 
     private void onLivingDamage(LivingDamageEvent.Post event) {
         CombatTracker.onDamage(event);
+        ParasiteService.onDamagePost(event);
         MentalDominatorService.onLivingDamagePost(event);
     }
 

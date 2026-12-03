@@ -110,15 +110,16 @@ public final class ClassFocusService {
     }
 
     /** The dedicated slot follows the world keep-inventory rule on death. */
-    public static void onPlayerRespawn(ServerPlayer player) {
-        if (player.level().getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY)) return;
+    public static void onDrops(net.neoforged.neoforge.event.entity.living.LivingDropsEvent event) {
+        if(event.isCanceled()||!(event.getEntity() instanceof ServerPlayer player)||player.getServer()==null
+            ||player.isSpectator()||player.level().getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY))return;
         ClassProfileSavedData saved = ClassProfileSavedData.get(player.getServer());
         PlayerClassProfile profile = saved.profile(player.getUUID());
         ClassFocus focus = profile.equippedFocus().orElse(null);
         if (focus == null) return;
         profile.equipFocus(null);
         saved.setDirty();
-        player.drop(ClassFocusItems.stack(focus), true);
+        event.getDrops().add(new net.minecraft.world.entity.item.ItemEntity(player.level(),player.getX(),player.getY(),player.getZ(),ClassFocusItems.stack(focus)));
     }
 
     private static void send(ServerPlayer player, PlayerClassProfile profile, ClassId active, Result result) {
