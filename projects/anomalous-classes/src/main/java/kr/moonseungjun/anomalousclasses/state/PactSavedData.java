@@ -62,6 +62,12 @@ public final class PactSavedData extends SavedData {
     }
     public static final class Player {
         private final LinkedHashMap<String, Bond> bonds = new LinkedHashMap<>();
+        private final Map<Integer,String> abilitySlots=new java.util.TreeMap<>();
+        public Map<Integer,String> abilitySlots(){return Map.copyOf(abilitySlots);}
+        private void refreshSlots(){
+            var next=PactSlotLayout.reconcile(abilitySlots,List.copyOf(bonds.keySet()));
+            abilitySlots.clear();abilitySlots.putAll(next);
+        }
         private final Map<String, Long> cooldowns = new LinkedHashMap<>();
         /** Exact release bills retained after an expressly forced exit. */
         private final Map<String, List<PactCatalog.Material>> outstandingReleases = new LinkedHashMap<>();
@@ -99,6 +105,7 @@ public final class PactSavedData extends SavedData {
         if (PactCatalog.get(patron) == null || p.bonds.containsKey(patron)
                 || p.hasOutstandingRelease(patron)) return false;
         p.bonds.put(patron, new Bond(patron, 50, 0, 0));
+        p.refreshSlots();
         p.revision++;
         setDirty();
         return true;
@@ -126,6 +133,7 @@ public final class PactSavedData extends SavedData {
     public boolean breakBond(UUID owner, String patron) {
         Player p = player(owner);
         if (p.bonds.remove(patron) == null) return false;
+        p.refreshSlots();
         p.revision++;
         setDirty();
         return true;
@@ -150,6 +158,7 @@ public final class PactSavedData extends SavedData {
         grouped.forEach((id, count) -> snapshot.add(new PactCatalog.Material(id, count)));
         p.outstandingReleases.put(patron, List.copyOf(snapshot));
         p.bonds.remove(patron);
+        p.refreshSlots();
         p.revision++;
         setDirty();
         return true;
@@ -391,6 +400,11 @@ public final class PactSavedData extends SavedData {
                 entries.add(entry);
             }
             row.put("bonds", entries);
+            ListTag hotbar=new ListTag();
+            p.abilitySlots.forEach((index,key)->{
+                CompoundTag slot=new CompoundTag();slot.putInt("slot",index);slot.putString("ability",key);hotbar.add(slot);
+            });
+            row.put("abilitySlots",hotbar);
             ListTag unpaid = new ListTag();
             p.outstandingReleases.forEach((patron, materials) -> {
                 CompoundTag entry = new CompoundTag();
@@ -491,6 +505,15 @@ public final class PactSavedData extends SavedData {
                 }
                 p.bonds.put(id,bond);
             }
+            ListTag hotbar=row.getList("abilitySlots",Tag.TAG_COMPOUND);
+            for(int j=0;j<hotbar.size()&&j<PactSlotLayout.LIMIT;j++){
+                var entry=hotbar.getCompound(j);
+                if(entry.contains("slot",Tag.TAG_ANY_NUMERIC)){
+                    int index=entry.getInt("slot");String key=entry.getString("ability");
+                    if(index>=0&&index<PactSlotLayout.LIMIT&&key.length()<=128)p.abilitySlots.putIfAbsent(index,key);
+                }
+            }
+            p.refreshSlots();
             ListTag unpaid = row.getList("unpaidReleaseBills", Tag.TAG_COMPOUND);
             for (int j = 0; j < unpaid.size() && j < PactCatalog.all().size(); j++) {
                 CompoundTag entry = unpaid.getCompound(j);

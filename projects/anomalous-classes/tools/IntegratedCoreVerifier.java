@@ -109,6 +109,7 @@ public final class IntegratedCoreVerifier {
                 check(ClassManagementActionPayload.STREAM_CODEC.decode(buf).equals(action)&&buf.readableBytes()==0,"request codec "+id);
             }finally{buf.release();}
         }
+        verifyPactSlots();
         verifyStress();
         System.out.println("PASS: six-class independent growth, ownership and cooldown SavedData, 16 relationship cases, placed XP blocks and six management codecs");
     }
@@ -172,6 +173,35 @@ public final class IntegratedCoreVerifier {
             }
         }
         System.out.println("PASS: 100000 level/allocation boundaries, 10000 deterministic swarm lifecycle and XP share cases, 100 NBT reloads, all six full graphs and 30 focus combinations");
+    }
+
+    private static void verifyPactSlots() throws Exception{
+        UUID owner=new UUID(1,1);
+        PactSavedData data=new PactSavedData();
+        check(data.sign(owner,"velkan"),"single skill bond");
+        check(data.player(owner).abilitySlots().equals(Map.of(0,"velkan:ashen_strike")),"single direct ability leaves X vacant");
+        check(data.sign(owner,"isael"),"second bond");
+        var initial=data.player(owner).abilitySlots();
+        check(initial.get(2).equals("isael:mark")&&initial.get(3).equals("isael:ward")&&!initial.containsKey(1),"second pair C/V");
+        check(data.sign(owner,"urgen"),"third bond");
+        var firstThree=data.player(owner).abilitySlots();
+        check(firstThree.get(4).equals("urgen:giants_fist")&&firstThree.get(5).equals("urgen:ground_shatter"),"third pair B/G");
+        check(data.sign(owner,"ridna"),"fourth bond");
+        var more=data.player(owner).abilitySlots();
+        check(more.entrySet().containsAll(firstThree.entrySet())&&more.size()==7&&more.get(1).equals("ridna:star_step"),"new ability fills empty slot without overwriting");
+        data=reload(data,PactSavedData.class);check(data.player(owner).abilitySlots().equals(more),"stable slot persistence");
+        check(data.breakBond(owner,"isael"),"release only selected patron");
+        var released=data.player(owner).abilitySlots();
+        check(!released.containsKey(2)&&!released.containsKey(3)&&released.get(4).equals("urgen:giants_fist")&&released.get(0).equals("velkan:ashen_strike"),"release does not shift other hotkeys");
+        var old=new PactSavedData();old.sign(owner,"velkan");old.sign(owner,"isael");
+        var encoded=old.save(new CompoundTag(),RegistryAccess.EMPTY);encoded.getList("players",Tag.TAG_COMPOUND).getCompound(0).remove("abilitySlots");
+        Method load=PactSavedData.class.getDeclaredMethod("load",CompoundTag.class,HolderLookup.Provider.class);load.setAccessible(true);
+        var migrated=(PactSavedData)load.invoke(null,encoded,RegistryAccess.EMPTY);
+        check(migrated.player(owner).abilitySlots().equals(initial),"legacy pair migration");
+        for(var patron:PactCatalog.all().values())if(patron.enabled()&&!data.player(owner).has(patron.id()))data.sign(owner,patron.id());
+        var expected=PactCatalog.all().values().stream().filter(PactCatalog.Patron::enabled).mapToInt(p->p.abilities().size()).sum();
+        check(data.player(owner).abilitySlots().size()==expected&&new HashSet<>(data.player(owner).abilitySlots().values()).size()==expected,"all direct abilities accessible, no duplicates");
+        System.out.println("PASS: persistent contract pair bindings, blank keys, non-overwrite, release, legacy migration and full roster");
     }
 
 }

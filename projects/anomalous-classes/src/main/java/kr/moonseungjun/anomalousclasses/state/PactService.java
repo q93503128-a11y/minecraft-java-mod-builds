@@ -25,7 +25,7 @@ public final class PactService {
     private PactService() {}
 
     public static boolean isPact(ServerPlayer player) {
-        return player.getServer() != null && player.isAlive()
+        return player.getServer() != null && player.isAlive()&&!player.isSpectator()
                 && ClassProfileSavedData.get(player.getServer()).profile(player.getUUID())
                 .currentClass().filter(id -> id == ClassId.PACT_CASTER).isPresent();
     }

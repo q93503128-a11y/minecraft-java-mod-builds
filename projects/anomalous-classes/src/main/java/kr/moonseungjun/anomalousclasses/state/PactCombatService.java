@@ -76,21 +76,28 @@ public final class PactCombatService {
     }
     private record Slot(PactCatalog.Patron patron, PactCatalog.Ability spell) {}
     private static List<Slot> slots(ServerPlayer player) {
-        List<Slot> slots = new ArrayList<>();
-        for (PactSavedData.Bond bond : PactSavedData.get(player.getServer())
-                .player(player.getUUID()).bonds()) {
-            PactCatalog.Patron patron = PactCatalog.get(bond.id());
-            if (patron == null || !patron.enabled()) continue;
-            for (var spell : patron.abilities()) slots.add(new Slot(patron,spell));
+        var state=PactSavedData.get(player.getServer()).player(player.getUUID());
+        var assigned=state.abilitySlots();
+        int length=assigned.keySet().stream().mapToInt(Integer::intValue).max().orElse(-1)+1;
+        List<Slot> slots=new ArrayList<>(java.util.Collections.nCopies(length,null));
+        for(var entry:assigned.entrySet()){
+            String key=entry.getValue();int separator=key.indexOf(':');
+            if(separator<1)continue;
+            String patronId=key.substring(0,separator),spellId=key.substring(separator+1);
+            var patron=PactCatalog.get(patronId);
+            if(patron==null||!patron.enabled()||!state.has(patronId))continue;
+            patron.abilities().stream().filter(a->a.id().equals(spellId)).findFirst()
+                .ifPresent(a->slots.set(entry.getKey(),new Slot(patron,a)));
         }
         return slots;
     }
     public static net.minecraft.nbt.CompoundTag managementSlots(ServerPlayer player){
         var out=new net.minecraft.nbt.CompoundTag();var rows=new net.minecraft.nbt.ListTag();List<Slot> all=slots(player);
-        int page=normalizePage(battle(player),all.size());
+        int page=normalizePage(battle(player),all);
         out.putInt("page",page);out.putInt("pages",(all.size()+5)/6);
         for(int i=0;i<all.size();i++){
-            var s=all.get(i);var row=new net.minecraft.nbt.CompoundTag();row.putString("patron",s.patron().id());row.putString("ability",s.spell().id());
+            var s=all.get(i);if(s==null)continue;
+            var row=new net.minecraft.nbt.CompoundTag();row.putString("patron",s.patron().id());row.putString("ability",s.spell().id());
             row.putInt("page",i/6);row.putInt("slot",i%6);row.putInt("cooldownSeconds",s.spell().cooldownSeconds());
             row.putLong("readyAt",PactSavedData.get(player.getServer()).player(player.getUUID()).readyAt(s.patron().id()+":"+s.spell().id()));rows.add(row);
         }
@@ -100,17 +107,21 @@ public final class PactCombatService {
         if (!PactService.isPact(player) || action < 0 || action > 6) return;
         Battle state = battle(player);
         List<Slot> all = slots(player);
-        normalizePage(state,all.size());
+        normalizePage(state,all);
         if (action == 6) {
             if (all.size() <= 6) return;
             int pages = (all.size()+5)/6;
-            state.page = (state.page+1) % pages;
+            for(int i=0;i<pages;i++){
+                state.page=(state.page+1)%pages;
+                if(hasPage(all,state.page))break;
+            }
             tell(player, "message.anomalousclasses.pact.page",state.page+1,pages);
             return;
         }
         int selected = state.page*6+action;
         if (selected >= all.size()) return;
         Slot slot=all.get(selected);
+        if(slot==null)return;
         var patron=slot.patron();
         var spell=slot.spell();
         var cooldowns=PactSavedData.get(player.getServer());
@@ -133,8 +144,16 @@ public final class PactCombatService {
         tell(player,"message.anomalousclasses.pact.cast",
                 Component.translatable("pact_ability.anomalousclasses."+spell.id()));
     }
-    private static int normalizePage(Battle state,int count){
-        state.page=Math.clamp(state.page,0,Math.max(0,(count-1)/6));
+    private static boolean hasPage(List<Slot> slots,int page){
+        for(int i=page*6;i<Math.min(slots.size(),page*6+6);i++)if(slots.get(i)!=null)return true;
+        return false;
+    }
+    private static int normalizePage(Battle state,List<Slot> slots){
+        state.page=Math.clamp(state.page,0,Math.max(0,(slots.size()-1)/6));
+        if(!hasPage(slots,state.page)){
+            state.page=0;
+            for(int i=0;i*6<slots.size();i++)if(hasPage(slots,i)){state.page=i;break;}
+        }
         return state.page;
     }
     private static int depth(ServerPlayer owner, String patron) {

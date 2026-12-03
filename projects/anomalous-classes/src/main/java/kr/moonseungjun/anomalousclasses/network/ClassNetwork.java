@@ -74,7 +74,7 @@ public final class ClassNetwork {
                 }));
         registrar.playToServer(SelectClassPayload.TYPE, SelectClassPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player) ClassSelectionService.select(player, payload);
+                    if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator()) ClassSelectionService.select(player, payload);
                 }));
         registrar.playToServer(RequestProfilePayload.TYPE, RequestProfilePayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
@@ -87,7 +87,7 @@ public final class ClassNetwork {
         registrar.playToServer(kr.moonseungjun.anomalousclasses.network.payload.ClassManagementActionPayload.TYPE,
                 kr.moonseungjun.anomalousclasses.network.payload.ClassManagementActionPayload.STREAM_CODEC,
                 (payload,context)->context.enqueueWork(()->{
-                    if(context.player() instanceof ServerPlayer player)ProfileService.managementAction(player,payload);
+                    if(context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator())ProfileService.managementAction(player,payload);
                 }));
         registrar.playToServer(RequestSkillTreePayload.TYPE, RequestSkillTreePayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
@@ -95,7 +95,7 @@ public final class ClassNetwork {
                 }));
         registrar.playToServer(SkillTreeActionPayload.TYPE, SkillTreeActionPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player) SkillTreeService.handle(player, payload);
+                    if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator()) SkillTreeService.handle(player, payload);
                 }));
         registrar.playToServer(RequestClassFocusPayload.TYPE, RequestClassFocusPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
@@ -103,7 +103,7 @@ public final class ClassNetwork {
                 }));
         registrar.playToServer(ClassFocusActionPayload.TYPE, ClassFocusActionPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player) ClassFocusService.handle(player, payload);
+                    if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator()) ClassFocusService.handle(player, payload);
                 }));
         registrar.playToServer(RequestMentalDominatorPayload.TYPE, RequestMentalDominatorPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
@@ -111,30 +111,30 @@ public final class ClassNetwork {
                 }));
         registrar.playToServer(MentalDominatorActionPayload.TYPE, MentalDominatorActionPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player) MentalDominatorService.handleAction(player, payload);
+                    if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator()) MentalDominatorService.handleAction(player, payload);
                 }));
         registrar.playToServer(PuppetWorkshopActionPayload.TYPE, PuppetWorkshopActionPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player)
+                    if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator())
                         PuppetService.workshopAction(player, payload);
                 }));
         registrar.playToServer(PuppetAbilityPayload.TYPE, PuppetAbilityPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player)
+                    if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator())
                         PuppetAbilityService.use(player, payload.skill());
                 }));
         registrar.playToServer(PuppetTargetPayload.TYPE, PuppetTargetPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player) PuppetService.designateTarget(player);
+                    if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator()) PuppetService.designateTarget(player);
                 }));
         registrar.playToServer(SwarmCombatPayload.TYPE, SwarmCombatPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player)
+                    if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator())
                         SwarmCasterService.input(player, payload.action());
                 }));
         registrar.playToServer(SwarmFlightPayload.TYPE, SwarmFlightPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player) SwarmFlightService.toggle(player);
+                    if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator()) SwarmFlightService.toggle(player);
                 }));
         registrar.playToServer(RequestSwarmTacticsPayload.TYPE, RequestSwarmTacticsPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
@@ -143,51 +143,51 @@ public final class ClassNetwork {
                 }));
         registrar.playToServer(SwarmTacticActionPayload.TYPE, SwarmTacticActionPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player)
+                    if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator())
                         SwarmTacticService.act(player, payload);
                 }));
         registrar.playToServer(MentalSpellPayload.TYPE, MentalSpellPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player) MentalDominatorCombatService.use(player, payload.ability());
+                    if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator()) MentalDominatorCombatService.use(player, payload.ability());
                 }));
         registrar.playToServer(ParasiteAbilityPayload.TYPE, ParasiteAbilityPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player)
+                    if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator())
                         ParasiteAbilityService.use(player, payload.slot());
                 }));
         registrar.playToServer(ParasiteHostAttackPayload.TYPE, ParasiteHostAttackPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player)
+                    if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator())
                         ParasiteHostCombatService.input(player);
                 }));
         registrar.playToServer(ParasiteTraitInputPayload.TYPE, ParasiteTraitInputPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player)
+                    if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator())
                         ParasiteTraitService.input(player, payload.slot());
                 }));
         registrar.playToServer(ParasiteInputPayload.TYPE, ParasiteInputPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player)
+                    if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator())
                         ParasiteService.input(player, payload.action());
                 }));
         registrar.playToServer(ParasiteMovePayload.TYPE, ParasiteMovePayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player)
+                    if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator())
                         ParasiteService.movement(player, payload.mask(), payload.yaw(), payload.pitch());
                 }));
         registrar.playToServer(PactAbilityPayload.TYPE, PactAbilityPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player)
+                    if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator())
                         PactCombatService.input(player, payload.action());
                 }));
         registrar.playToServer(BarrierInputPayload.TYPE, BarrierInputPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player)
+                    if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator())
                         BarrierCasterService.input(player, payload.action());
                 }));
         registrar.playToServer(MentalIntrusionPayload.TYPE, MentalIntrusionPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player) MentalDominatorService.intrusionInput(player, payload.action());
+                    if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator()) MentalDominatorService.intrusionInput(player, payload.action());
                 }));
     }
 
