@@ -1,4 +1,13 @@
 # 최종 통합 감사 — Codex 검수 이전
+
+## 최종 통합 감사 결과 (2026-12-03)
+- 최신 소스 기준 `973c6229616e7ae1422dc45349a6adcc36ab30b4`; 직전 `0402831`과 production Java/resources 동일, 변경은 IntegratedCoreVerifier의 NBT Tag import만.
+- [전체 자동 검사](https://github.com/q93503128-a11y/minecraft-java-mod-builds/actions/runs/47073382111): SUCCESS; build/libs/anomalous-classes-0.1.0-alpha.1.jar (32432169 bytes, 292 classes). [JAR/SHA-256](https://github.com/q93503128-a11y/minecraft-java-mod-builds/actions/runs/47073382111/artifacts/15703105986) (artifact expires 2026-12-17T09:11:39Z).
+- [외부 통합 실제 전용 서버](https://github.com/q93503128-a11y/minecraft-java-mod-builds/actions/runs/47073099622) SUCCESS at production SHA 0402831; 13 JAR, 256 registered external EntityTypes, 20/20 pinned hosts verified, 정상 부팅/종료. [서버 로그/manifest](https://github.com/q93503128-a11y/minecraft-java-mod-builds/actions/runs/47073099622/artifacts/15703345267).
+- 기준 6517d7d에서 29 verify tasks 및 100000 level/allocation, 10000 deterministic swarm lifecycle and XP shares, 100 NBT reloads, 30 focus combos PASS. 0402831에서 신규 슬롯 검증기 Tag import 오류; production build/서버는 통과. 최신 973c622 결과 위 참조.
+- [57 패시브/23 권능/30 매개체 실제 연결 감사](./FINAL_AUDIT_WIRING_MATRIX_2026-12-03.md), [교차 시스템 감사](./FINAL_INTEGRATION_AUDIT_2026-12-03.md), [계약 입력 회귀](./PACT_DIRECT_SLOT_REGRESSION_2026-12-03.md).
+- 사용자 최신 게이트: Codex 독립 검수·수정 → 정식 디자인 → 사용자 실플레이. CLIENT/MULTIPLAYER/실제 전투 동작 전체 NOT TESTED; 자동/서버 부팅과 구분. 세부 후보 돌파·외부 AI/보호 adapter와 crash atomicity는 명시된 잔여 검수. 기존 기획 및 확정 규칙 보존.
+
 기준 3ca0be7 (CI #47071207775 성공), 직전 0e2901c 외부 서버 #47067351943 성공(13 JAR, 256 external entities, 20/20 profiles). 198 Java / 146 Markdown 인벤토리 확인; 이번 감사는 핵심 경로·데이터·실제 자동 fixture 중심이며 파일 344개 전체 줄별 독립 검증 완료라는 주장 아님.
 
 ## 독립 재계산
@@ -26,3 +35,5 @@
 - XP: 협동 타격 분배, 설치 이력 피스톤/폭발/구조물 loaded reference, 사망 이벤트 취소 순서 실제 서버 테스트. 구조물 450XP와 협동 조건은 기존 시험 후보/기술 결정. 외부 모드 블록 이동은 미지원.
 - 리소스/화면: existing UI slot46+network protocol4, 관리 상태/직업 변경/모든 실제 버튼/키. 3D barrier preview와 고품질 모델/animation/VFX/audio/G nonblocking wheel는 디자인 단계.
 - 전체 완료=CODE REVIEWED+자동 fixture와 실제 build/server boot 구분. 사용자 직접 실플레이는 Codex 검수·디자인 후. 현재 client/multiplayer NOT TESTED.
+
+최종 실제 서버 checkpoint 완료 후 외부 pack workflow path 확장은 원래 modpack/workflow 범위로 복구(향후 사소한 변경에 13 JAR 서버 검증 자동 반복 방지); [skip ci] 문서/trigger-only, 검증된 production sources 변경 없음.

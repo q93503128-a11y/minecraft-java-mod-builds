@@ -1,4 +1,13 @@
 # 이능 직업 서바이벌 — Codex 독립 검수 인계
+
+## 최종 통합 감사 결과 (2026-12-03)
+- 최신 소스 기준 `973c6229616e7ae1422dc45349a6adcc36ab30b4`; 직전 `0402831`과 production Java/resources 동일, 변경은 IntegratedCoreVerifier의 NBT Tag import만.
+- [전체 자동 검사](https://github.com/q93503128-a11y/minecraft-java-mod-builds/actions/runs/47073382111): SUCCESS; build/libs/anomalous-classes-0.1.0-alpha.1.jar (32432169 bytes, 292 classes). [JAR/SHA-256](https://github.com/q93503128-a11y/minecraft-java-mod-builds/actions/runs/47073382111/artifacts/15703105986) (artifact expires 2026-12-17T09:11:39Z).
+- [외부 통합 실제 전용 서버](https://github.com/q93503128-a11y/minecraft-java-mod-builds/actions/runs/47073099622) SUCCESS at production SHA 0402831; 13 JAR, 256 registered external EntityTypes, 20/20 pinned hosts verified, 정상 부팅/종료. [서버 로그/manifest](https://github.com/q93503128-a11y/minecraft-java-mod-builds/actions/runs/47073099622/artifacts/15703345267).
+- 기준 6517d7d에서 29 verify tasks 및 100000 level/allocation, 10000 deterministic swarm lifecycle and XP shares, 100 NBT reloads, 30 focus combos PASS. 0402831에서 신규 슬롯 검증기 Tag import 오류; production build/서버는 통과. 최신 973c622 결과 위 참조.
+- [57 패시브/23 권능/30 매개체 실제 연결 감사](./FINAL_AUDIT_WIRING_MATRIX_2026-12-03.md), [교차 시스템 감사](./FINAL_INTEGRATION_AUDIT_2026-12-03.md), [계약 입력 회귀](./PACT_DIRECT_SLOT_REGRESSION_2026-12-03.md).
+- 사용자 최신 게이트: Codex 독립 검수·수정 → 정식 디자인 → 사용자 실플레이. CLIENT/MULTIPLAYER/실제 전투 동작 전체 NOT TESTED; 자동/서버 부팅과 구분. 세부 후보 돌파·외부 AI/보호 adapter와 crash atomicity는 명시된 잔여 검수. 기존 기획 및 확정 규칙 보존.
+
 ## 사용자 최신 결정
 통합 자동·서버 검증 및 JAR → 남은 핵심 작업 → Codex 독립 검수/수정 → 정식 디자인 → 사용자 실플레이. 이전의 디자인 전 사용자 플레이 게이트는 이 결정으로 대체한다. 자동 검증 통과가 플레이 검증 통과를 의미하지 않는다.
 ## 검증 기준
