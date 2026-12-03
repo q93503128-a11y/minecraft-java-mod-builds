@@ -223,7 +223,7 @@ public final class PuppetEntity extends PathfinderMob {
                                         target.getBoundingBox().inflate(1.6),
                                         other -> other != target && other.isAlive()
                                                 && !PuppetCombatService.allied(this, other))) {
-                                    if (getSensing().hasLineOfSight(second)) {
+                                    if (inReach(second,stats.reach())) {
                                         second.hurt(damageSources().mobAttack(this),
                                                 (float) (stats.damage() * driveDamage * .40));
                                         break; // One genuine, nearby secondary hit; never an infinite sweep.
@@ -267,7 +267,7 @@ public final class PuppetEntity extends PathfinderMob {
                     }
                     if (inReach(target, stats.reach()) && ready(world)) {
                         if (target.hurt(damageSources().mobAttack(this), (float) (stats.damage() * driveDamage))) {
-                            target.knockback(.36, target.getX() - getX(), target.getZ() - getZ());
+                            target.knockback(.36, getX() - target.getX(), getZ() - target.getZ());
                             markOwnerCombat(owner);
                         }
                         finishAttack(world, stats);

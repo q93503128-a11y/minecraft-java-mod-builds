@@ -85,6 +85,14 @@ public final class IntegratedCoreVerifier {
         String block="minecraft:overworld:123";
         placed.mark(block);placed.mark(block);placed=reload(placed,PlacedRewardBlockData.class);
         check(placed.take(block)&&!placed.take(block)&&!placed.take("minecraft:the_nether:123"),"placed block reload");
+        placed.mark("a");placed.mark("c");
+        placed.move(Map.of("a","b","b","c"),Set.of("c"));
+        check(!placed.contains("a")&&placed.contains("b")&&!placed.contains("c"),"simultaneous piston transfer");
+        placed=reload(placed,PlacedRewardBlockData.class);
+        check(placed.take("b"),"moved marker persisted");
+        var shares=CombatXpShares.split(101,a,Map.of(a,30.0,b,70.0));
+        check(shares.get(a)==31&&shares.get(b)==70&&shares.values().stream().mapToLong(Long::longValue).sum()==101,"cooperative XP conserves original reward");
+        check(CombatXpShares.split(100,a,Map.of(a,10.0)).get(a)==100,"solo XP unchanged");
         for(ClassId id:ClassId.values()){
             var profile=new ProfileStatePayload(id.networkIndex(),47,300,21,897,40,5,.1,3);
             var tag=new CompoundTag();tag.putString("class",id.key());tag.putInt("schema",1);tag.putUUID("entity",mob);

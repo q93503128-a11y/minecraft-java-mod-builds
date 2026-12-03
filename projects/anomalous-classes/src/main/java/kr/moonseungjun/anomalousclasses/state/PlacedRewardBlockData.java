@@ -10,7 +10,17 @@ public final class PlacedRewardBlockData extends SavedData {
     private static final Factory<PlacedRewardBlockData> FACTORY=new Factory<>(PlacedRewardBlockData::new,PlacedRewardBlockData::load,DataFixTypes.LEVEL);
     private final Set<String> placed=new HashSet<>();
     public static PlacedRewardBlockData get(MinecraftServer s){return s.overworld().getDataStorage().computeIfAbsent(FACTORY,"anomalousclasses_placed_reward_blocks");}
+    public boolean contains(String key){return placed.contains(key);}
     public void mark(String key){if(placed.add(key))setDirty();}
+    /** Simultaneous transfer: overlapping piston chains must not propagate one marker repeatedly. */
+    public void move(java.util.Map<String,String> moves,Set<String> destroyed){
+        Set<String> carried=new HashSet<>();
+        moves.forEach((source,target)->{if(placed.contains(source))carried.add(target);});
+        for(String key:destroyed)take(key);
+        for(String key:moves.keySet())take(key);
+        for(String key:moves.values())take(key);
+        carried.forEach(this::mark);
+    }
     public boolean take(String key){if(!placed.remove(key))return false;setDirty();return true;}
     @Override public CompoundTag save(CompoundTag out,HolderLookup.Provider registries){
         ListTag rows=new ListTag();for(String key:placed)rows.add(StringTag.valueOf(key));out.put("placed",rows);return out;

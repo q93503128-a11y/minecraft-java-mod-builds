@@ -33,7 +33,28 @@ public final class RpgExperienceService {
     private static final Map<UUID, LinkedHashMap<String, Long>> MINED_POSITIONS = new java.util.HashMap<>();
 
     private static final java.util.Set<LivingDeathEvent> EXCLUDED_DEATHS=java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private record Hit(ClassId job,double damage,long time){}
+    private static final Map<Mob,Map<UUID,Hit>> CONTRIBUTIONS=new java.util.WeakHashMap<>();
     private RpgExperienceService() {}
+    public static void onDamagePost(net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post event){
+        if(!(event.getEntity() instanceof Mob victim)||!(victim instanceof Enemy)||event.getNewDamage()<=0
+                ||!Float.isFinite(event.getNewDamage())||victim.level().isClientSide()||victim.level().getServer()==null)return;
+        var server=victim.level().getServer();
+        if(ClassCombatAuthority.resolve(server,victim)!=null||victim.getPersistentData().getBoolean("anomalousclasses_trial_guardian"))return;
+        Entity actor=event.getSource().getEntity();if(actor==null)actor=event.getSource().getDirectEntity();
+        if(actor==null)return;
+        ServerPlayer owner=ownerOf(server,actor);
+        if(owner==null||!eligible(owner)||owner.isAlliedTo(victim))return;
+        ClassId job=ClassProfileSavedData.get(server).profile(owner.getUUID()).currentClass().orElse(null);
+        if(job==null)return;
+        long now=server.overworld().getGameTime();
+        var hits=CONTRIBUTIONS.computeIfAbsent(victim,k->new java.util.HashMap<>());
+        hits.entrySet().removeIf(entry->now-entry.getValue().time()>200);
+        Hit old=hits.get(owner.getUUID());
+        if(old==null&&hits.size()>=16)return;
+        double damage=Math.min(victim.getMaxHealth(),event.getNewDamage()+(old!=null&&old.job()==job?old.damage():0));
+        hits.put(owner.getUUID(),new Hit(job,damage,now));
+    }
     public static void snapshotDeath(LivingDeathEvent event){
         if(!(event.getEntity() instanceof Mob victim)||victim.level().isClientSide()||victim.level().getServer()==null)return;
         var server=victim.level().getServer();
@@ -57,6 +78,7 @@ public final class RpgExperienceService {
         if (next.levelsGained() > 0) {
             SkillTreeAttributeService.apply(player, active, profile.progress(active));
             if (active == ClassId.PARASITE_MORPHER) ParasiteService.refreshGrowth(player);
+            if (active == ClassId.PACT_CASTER) PactBlessingService.apply(player);
             player.displayClientMessage(Component.translatable("message.anomalousclasses.rpg.level_up",
                     next.level(), next.levelsGained() * RpgXpCurve.SKILL_POINTS_PER_LEVEL), true);
         }
@@ -77,6 +99,7 @@ public final class RpgExperienceService {
             ||event.getEntity() instanceof PuppetEntity||event.getEntity() instanceof SwarmNodeEntity;
     }
     public static void onLivingDeath(LivingDeathEvent event) {
+        var hits=event.getEntity() instanceof Mob mob?CONTRIBUTIONS.remove(mob):null;
         if (EXCLUDED_DEATHS.remove(event) || event.isCanceled() || event.getEntity().getPersistentData().getBoolean("anomalousclasses_trial_guardian")
                 || !(event.getEntity() instanceof Mob victim)
                 || (event.getEntity() instanceof PuppetEntity || event.getEntity() instanceof SwarmNodeEntity)
@@ -87,15 +110,34 @@ public final class RpgExperienceService {
                 || ParasiteSavedData.get(server).ownerOf(victim.getUUID()) != null) return;
         Entity attacker = event.getSource().getEntity();
         ServerPlayer owner = ownerOf(server, attacker);
-        if (owner == null || owner.getUUID().equals(victim.getUUID())
-                || owner.isAlliedTo(victim)) return;
+        if (owner == null || !eligible(owner) || owner.getUUID().equals(victim.getUUID())
+                || owner.isAlliedTo(victim)||ClassCombatAuthority.resolve(server,victim)!=null) return;
+        if(ClassProfileSavedData.get(server).profile(owner.getUUID()).currentClass().isEmpty())return;
         long base = victim instanceof Enemy ? 100L : 16L;
         long healthReward = Math.min(1_400L, (long) Math.ceil(victim.getMaxHealth()
                 * (victim instanceof Enemy ? 7.0 : 1.0)));
-        award(owner, Math.min(1_600L, base + healthReward));
+        long reward=Math.min(1_600L,base+healthReward);
+        if(!(victim instanceof Enemy)||hits==null){award(owner,reward);return;}
+        Map<UUID,Double> valid=new java.util.HashMap<>();
+        long now=server.overworld().getGameTime();
+        for(var entry:hits.entrySet()){
+            ServerPlayer helper=server.getPlayerList().getPlayer(entry.getKey());Hit hit=entry.getValue();
+            if(helper==null||!eligible(helper)||helper.level()!=victim.level()||helper.distanceToSqr(victim)>64*64
+                ||now-hit.time()>200||now<hit.time()||ClassProfileSavedData.get(server).profile(helper.getUUID()).currentClass().orElse(null)!=hit.job())continue;
+            if(helper!=owner&&hit.damage()<Math.min(8.0,victim.getMaxHealth()*.25))continue;
+            valid.put(entry.getKey(),hit.damage());
+        }
+        // A valid final hit still earns a share; missing contribution data never duplicates the reward.
+        valid.putIfAbsent(owner.getUUID(),1.0);
+        for(var share:CombatXpShares.split(reward,owner.getUUID(),valid).entrySet()){
+            ServerPlayer recipient=server.getPlayerList().getPlayer(share.getKey());
+            if(recipient!=null)award(recipient,share.getValue());
+        }
     }
 
     private static ServerPlayer ownerOf(MinecraftServer server, Entity attacker) {
+        if(attacker instanceof net.minecraft.world.entity.projectile.Projectile projectile&&projectile.getOwner()!=null)
+            attacker=projectile.getOwner();
         if (attacker instanceof ServerPlayer owner) return owner;
         UUID id = null;
         ClassId required = null;
@@ -127,8 +169,19 @@ public final class RpgExperienceService {
     }
 
     public static void onBlockPlace(BlockEvent.EntityPlaceEvent event){
-        if(event.isCanceled()||!(event.getEntity() instanceof ServerPlayer player)||player.getServer()==null||mineReward(event.getPlacedBlock())<=0)return;
-        PlacedRewardBlockData.get(player.getServer()).mark(player.serverLevel().dimension().location()+":"+event.getPos().asLong());
+        if(event.isCanceled()||!(event.getLevel() instanceof net.minecraft.server.level.ServerLevel level))return;
+        var data=PlacedRewardBlockData.get(level.getServer());
+        if(event instanceof BlockEvent.EntityMultiPlaceEvent multi){
+            for(var snapshot:multi.getReplacedBlockSnapshots())recordPlaced(level,data,snapshot.getPos());
+        }else recordPlaced(level,data,event.getPos());
+    }
+    static String blockKey(net.minecraft.server.level.ServerLevel level,net.minecraft.core.BlockPos pos){
+        return level.dimension().location()+":"+pos.asLong();
+    }
+    static boolean rewardBlock(BlockState state){return mineReward(state)>0;}
+    private static void recordPlaced(net.minecraft.server.level.ServerLevel level,PlacedRewardBlockData data,net.minecraft.core.BlockPos pos){
+        String key=blockKey(level,pos);
+        if(rewardBlock(level.getBlockState(pos)))data.mark(key);else data.take(key);
     }
     public static void onBlockBreak(BlockEvent.BreakEvent event) {
         if (event.isCanceled() || !(event.getPlayer() instanceof ServerPlayer player) || player.getServer()==null) return;
@@ -198,6 +251,26 @@ public final class RpgExperienceService {
             awardFirst(player, "dimension:" + dimension, 800L);
             awardFirst(player, biomeKey, 600L);
         });
+        if(player.tickCount%200==0)discoverStructures(player);
+    }
+    private static void discoverStructures(ServerPlayer player){
+        var level=player.serverLevel();var pos=player.blockPosition();
+        var chunk=level.getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4);
+        if(chunk==null)return;
+        var registry=level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+        for(var entry:chunk.getAllReferences().entrySet()){
+            var id=registry.getKey(entry.getKey());if(id==null)continue;
+            for(long packed:entry.getValue()){
+                var origin=new net.minecraft.world.level.ChunkPos(packed);
+                var loaded=level.getChunkSource().getChunkNow(origin.x,origin.z);
+                if(loaded==null)continue; // No structure search or chunk forcing.
+                var start=loaded.getStartForStructure(entry.getKey());
+                if(start!=null&&start.isValid()&&level.structureManager().structureHasPieceAt(pos,start)){
+                    String key="structure:"+level.dimension().location()+":"+id+":"+packed;
+                    awardFirst(player,key,450L); // Existing P30 introductory discovery candidate, not final tuning.
+                }
+            }
+        }
     }
 
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {

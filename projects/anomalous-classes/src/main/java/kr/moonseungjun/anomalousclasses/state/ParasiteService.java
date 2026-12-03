@@ -360,6 +360,7 @@ public final class ParasiteService {
             return;
         }
         if (owner.isCreative() || owner.isSpectator()) return;
+        if(PlacedRewardBlockData.get(owner.getServer()).contains(RpgExperienceService.blockKey(owner.serverLevel(),event.getPos())))return;
         var block = event.getState();
         String milestone = null;
         int amount = 0;

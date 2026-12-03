@@ -92,6 +92,10 @@ public final class AnomalousClasses {
         NeoForge.EVENT_BUS.addListener(RpgExperienceService::onAdvancementEarned);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, RpgExperienceService::onBlockBreak);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, RpgExperienceService::onBlockPlace);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,kr.moonseungjun.anomalousclasses.state.RewardBlockLifecycle::beforePiston);
+        NeoForge.EVENT_BUS.addListener(kr.moonseungjun.anomalousclasses.state.RewardBlockLifecycle::afterPiston);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,kr.moonseungjun.anomalousclasses.state.RewardBlockLifecycle::onExplosion);
+        NeoForge.EVENT_BUS.addListener(kr.moonseungjun.anomalousclasses.state.RewardBlockLifecycle::tick);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, PactCovenantService::onBreak);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, kr.moonseungjun.anomalousclasses.state.ClassCombatAuthority::onIncoming);
         NeoForge.EVENT_BUS.addListener(BarrierCasterService::onIncoming);
@@ -193,6 +197,7 @@ public final class AnomalousClasses {
     private void onLivingDamage(LivingDamageEvent.Post event) {
         CombatTracker.onDamage(event);
         ParasiteService.onDamagePost(event);
+        RpgExperienceService.onDamagePost(event);
         MentalDominatorService.onLivingDamagePost(event);
     }
 
