@@ -6,6 +6,7 @@ import kr.moonseungjun.anomalousclasses.network.payload.*;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.level.saveddata.SavedData;
 
