@@ -68,6 +68,7 @@ public final class ParasiteService {
         boolean pressed;
         boolean exit;
         boolean anchored;
+        boolean resistedWeakHit;
     }
     private static final class Contribution {
         float damage;
@@ -286,8 +287,14 @@ public final class ParasiteService {
                 event.setNewDamage((float)(event.getNewDamage() * factor));
             }
         }
-        // Resistance never grants immunity or bypasses the existing interruption.
-        ch.ticks = Math.max(0, ch.ticks - (ch.anchored ? 2 : 8));
+        int loss = ch.anchored ? 2 : 8;
+        if (ParasiteRules.rank(profile, "infiltration_resistance") >= 15
+                && ch.lostTicks == 0 && !ch.resistedWeakHit && ch.ticks > 0
+                && event.getNewDamage() <= 4.0F) {
+            ch.resistedWeakHit = true;
+            loss = Math.max(1, loss / 2);
+        }
+        ch.ticks = Math.max(0, ch.ticks - loss);
     }
 
     public static void onDamage(LivingDamageEvent.Pre event) {

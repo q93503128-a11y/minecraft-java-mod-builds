@@ -300,8 +300,7 @@ public final class PuppetService {
             return PuppetWorkshopStatePayload.REFITTED;
         }
         if (request.operation() == PuppetWorkshopActionPayload.DISMANTLE) {
-            Map<String,Integer> refund = PuppetEconomy.dismantleReturn(blueprint,
-                    item.broken(), 0.006 * Math.min(25, materialRanks));
+            Map<String,Integer> refund = PuppetEconomy.milestoneDismantleReturn(blueprint, item.broken(), materialRanks);
             if (!PuppetEconomy.refundNeverExceedsInput(blueprint, refund))
                 return PuppetWorkshopStatePayload.REJECTED;
             var retired = registry.dismantle(player.getUUID(), blueprint.puppetId(), item.revision());
@@ -351,8 +350,7 @@ public final class PuppetService {
                     && blueprint.size() != PuppetBlueprint.Size.GIANT
                     ? PuppetEconomy.extraFrameMaterials(blueprint.frame(), blueprint.size(),
                         PuppetBlueprint.Size.values()[blueprint.size().ordinal() + 1]) : Map.of();
-            Map<String, Integer> refund = PuppetEconomy.dismantleReturn(blueprint,
-                    identity.broken(), 0.006 * Math.min(25, materialRanks));
+            Map<String, Integer> refund = PuppetEconomy.milestoneDismantleReturn(blueprint, identity.broken(), materialRanks);
             List<PuppetWorkshopStatePayload.RefitChoice> refits = new ArrayList<>();
             for (int choice = 0; choice < 10; choice++) {
                 PuppetPartItem.Kind kind = refitKind(choice);

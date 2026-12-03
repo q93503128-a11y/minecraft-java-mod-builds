@@ -49,7 +49,8 @@ public final class ParasiteAbilityService {
             float total = (float) Math.min(0.25 * host.getMaxHealth(),
                     4.0 + .5 * Math.sqrt(state.bd()));
             total *= 1.0F + 0.005F * ParasiteRules.rank(profile, "self_repair");
-            if (storage.heal(owner.getUUID(), host.getUUID(), Math.min(deficit, total), now))
+            if (storage.heal(owner.getUUID(), host.getUUID(), Math.min(deficit, total), now,
+                    ParasiteRules.rank(profile, "self_repair")))
                 success(owner, 1);
             return;
         }
@@ -69,7 +70,9 @@ public final class ParasiteAbilityService {
     }
     public static void interruptOnDamage(ServerPlayer owner, Mob host, float damage) {
         if (damage <= 2.0F) return;
-        ParasiteAbilitySavedData.get(owner.getServer()).stopHealing(owner.getUUID(), host.getUUID());
+        var profile = ClassProfileSavedData.get(owner.getServer()).profile(owner.getUUID());
+        ParasiteAbilitySavedData.get(owner.getServer()).interruptHealing(owner.getUUID(), host.getUUID(),
+                damage, ParasiteRules.rank(profile, "self_repair"), owner.serverLevel().getGameTime());
     }
     public static void endHost(ServerPlayer owner, Mob host) {
         if (owner == null || host == null) return;

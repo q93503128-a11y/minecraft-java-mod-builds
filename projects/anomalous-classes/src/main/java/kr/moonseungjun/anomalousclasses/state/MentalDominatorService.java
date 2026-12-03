@@ -59,6 +59,7 @@ public final class MentalDominatorService {
         private UUID target;
         private double progress;
         private boolean active;
+        private long startedAt;
     }
 
     public static void openManagement(ServerPlayer player) {
@@ -190,6 +191,7 @@ public final class MentalDominatorService {
         if (!target.getUUID().equals(channel.target)) channel.progress = 0.0;
         channel.target = target.getUUID();
         channel.active = true;
+        channel.startedAt = tickCounter;
         tell(player, "message.anomalousclasses.mental.intrusion_started");
     }
 
@@ -249,7 +251,11 @@ public final class MentalDominatorService {
                     + MentalDominatorRules.intrusionProgressPerSecond(progress.level(), healthRatio, threat,
                     ClassProfileSavedData.get(server).profile(player.getUUID()))
                     * MentalDominatorCombatService.echoMultiplier(player, target,
-                    ClassProfileSavedData.get(server).profile(player.getUUID())) / TICKS_PER_SECOND);
+                    ClassProfileSavedData.get(server).profile(player.getUUID()))
+                    * MentalDominatorRules.intrusionMilestoneFactor(
+                        ClassProfileSavedData.get(server).profile(player.getUUID()),
+                        tickCounter - channel.startedAt, healthRatio, channel.progress, threat)
+                    / TICKS_PER_SECOND);
             if (tickCounter % 5L == 0L) {
                 player.displayClientMessage(Component.translatable(
                         "message.anomalousclasses.mental.intrusion_progress", Math.round(channel.progress)), true);
@@ -327,9 +333,14 @@ public final class MentalDominatorService {
                                     PlayerClassProfile profile) {
         if (records.isEmpty()) return 0.0;
         double total = 0.0;
+        var strongest = records.stream().max(Comparator
+                .comparingDouble(MentalDominatorSavedData.ControlledRecord::threat)
+                .thenComparing(MentalDominatorSavedData.ControlledRecord::entityId)).orElse(null);
         for (MentalDominatorSavedData.ControlledRecord record : records) {
             total += MentalDominatorRules.maintenancePerSecond(record.threat(), level, profile)
-                    * MentalDominatorCombatService.upkeepMultiplier(record.entityId());
+                    * MentalDominatorCombatService.upkeepMultiplier(record.entityId())
+                    * MentalDominatorRules.bondMilestoneFactor(profile,
+                            record.command() == MentalDominatorSavedData.CommandMode.STAY, record == strongest);
         }
         return total + MentalDominatorRules.groupMaintenancePerSecond(records.size(), profile);
     }
@@ -469,7 +480,10 @@ public final class MentalDominatorService {
     public static void onLivingDeath(LivingDeathEvent event) {
         LivingEntity entity = event.getEntity();
         if (entity.level().isClientSide() || entity.level().getServer() == null) return;
-        if (entity instanceof ServerPlayer player) suspendOwner(player);
+        if (entity instanceof ServerPlayer player) {
+            CHANNELS.remove(player.getUUID());
+            suspendOwner(player);
+        }
         if (entity instanceof Mob mob) {
             MentalDominatorSavedData data = MentalDominatorSavedData.get(entity.level().getServer());
             data.remove(mob.getUUID());
@@ -497,10 +511,20 @@ public final class MentalDominatorService {
 
     public static void onLivingDamagePost(LivingDamageEvent.Post event) {
         LivingEntity entity = event.getEntity();
-        if (entity instanceof ServerPlayer player) {
+        if (entity instanceof ServerPlayer player && player.getServer() != null
+                && event.getNewDamage() > 0 && isMental(player)) {
             Channel channel = CHANNELS.get(player.getUUID());
-            if (channel != null && channel.active) interrupt(player, channel,
-                    "message.anomalousclasses.mental.intrusion_interrupted");
+            if (channel == null || !channel.active) return;
+            var profile = ClassProfileSavedData.get(player.getServer()).profile(player.getUUID());
+            if (event.getSource().getEntity() != null
+                    && MentalDominatorRules.passiveRanks(profile, "domination_stability") >= 10) {
+                var data = MentalDominatorSavedData.get(player.getServer());
+                if (data.player(player.getUUID()).consumeFocusGuard(player.getServer().overworld().getGameTime())) {
+                    data.changed();
+                    return;
+                }
+            }
+            interrupt(player, channel, "message.anomalousclasses.mental.intrusion_interrupted");
         }
     }
 
@@ -570,6 +594,7 @@ public final class MentalDominatorService {
     public static void onPlayerLogout(Entity entity) {
         if (entity instanceof ServerPlayer player) {
             stopChannel(player);
+            CHANNELS.remove(player.getUUID());
             suspendOwner(player);
         }
     }
@@ -581,6 +606,7 @@ public final class MentalDominatorService {
     public static boolean prepareClassChange(ServerPlayer player, ClassId previous, ClassId target) {
         if (previous != ClassId.MENTAL_DOMINATOR || target == ClassId.MENTAL_DOMINATOR) return true;
         stopChannel(player);
+        CHANNELS.remove(player.getUUID());
         MentalDominatorSavedData data = MentalDominatorSavedData.get(player.getServer());
         for (MentalDominatorSavedData.ControlledRecord record : data.controlledBy(player.getUUID())) {
             if (record.linkState() == MentalDominatorSavedData.LinkState.ACTIVE) releaseOrDefer(player.getServer(), data, record);

@@ -233,6 +233,11 @@ public final class ParasiteRules {
         return 1.0 - .003 * rank;
     }
 
+    public static int repairCooldownTicks(int rank) { return rank >= 30 ? 820 : 900; }
+    public static boolean canPreserveRepair(int rank, float damage) {
+        // Trial weak-hit threshold; damage itself is never cancelled.
+        return rank >= 20 && Float.isFinite(damage) && damage > 2.0F && damage <= 4.0F;
+    }
     public static int lockoutTicks(PlayerClassProfile profile) {
         return Math.max(900, 1200 - 10 * rank(profile, "survival_transfer"));
     }

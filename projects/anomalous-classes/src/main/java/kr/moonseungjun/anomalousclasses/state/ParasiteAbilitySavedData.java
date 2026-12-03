@@ -22,6 +22,7 @@ public final class ParasiteAbilitySavedData extends SavedData {
         private UUID healHost;
         private long healUntil;
         private float healRemaining;
+        private boolean repairHitResisted;
         private UUID awakeHost;
         private long awakeUntil;
 
@@ -56,9 +57,13 @@ public final class ParasiteAbilitySavedData extends SavedData {
         return true;
     }
     public boolean heal(UUID owner, UUID host, float amount, long tick) {
+        return heal(owner, host, amount, tick, 0);
+    }
+    public boolean heal(UUID owner, UUID host, float amount, long tick, int repairRank) {
         if (host == null || !Float.isFinite(amount) || amount <= 0 || !ready(owner, 1, tick)) return false;
         State s = player(owner);
-        s.readyAt[1] = tick + 900;
+        s.readyAt[1] = tick + ParasiteRules.repairCooldownTicks(repairRank);
+        s.repairHitResisted = false;
         s.healHost = host;
         s.healUntil = tick + 100;
         s.healRemaining = amount;
@@ -84,6 +89,17 @@ public final class ParasiteAbilitySavedData extends SavedData {
         }
         setDirty();
         return amount;
+    }
+    public void interruptHealing(UUID owner, UUID host, float damage, int repairRank, long tick) {
+        State s = player(owner);
+        if (host == null || !host.equals(s.healHost) || damage <= 2.0F) return;
+        if (tick <= s.healUntil && !s.repairHitResisted
+                && ParasiteRules.canPreserveRepair(repairRank, damage)) {
+            s.repairHitResisted = true;
+            setDirty();
+            return;
+        }
+        stopHealing(owner, host);
     }
     public void stopHealing(UUID owner, UUID host) {
         State s = player(owner);
@@ -130,6 +146,7 @@ public final class ParasiteAbilitySavedData extends SavedData {
             if (s.healHost != null) node.putUUID("healHost", s.healHost);
             node.putLong("healUntil", s.healUntil);
             node.putFloat("healRemaining", s.healRemaining);
+            node.putBoolean("repairHitResisted", s.repairHitResisted);
             if (s.awakeHost != null) node.putUUID("awakeHost", s.awakeHost);
             node.putLong("awakeUntil", s.awakeUntil);
             saved.add(node);
@@ -150,6 +167,7 @@ public final class ParasiteAbilitySavedData extends SavedData {
                 s.healHost = node.getUUID("healHost");
                 s.healUntil = Math.max(0, node.getLong("healUntil"));
                 s.healRemaining = Math.max(0, node.getFloat("healRemaining"));
+                s.repairHitResisted = node.getBoolean("repairHitResisted");
             }
             if (node.hasUUID("awakeHost")) {
                 s.awakeHost = node.getUUID("awakeHost");

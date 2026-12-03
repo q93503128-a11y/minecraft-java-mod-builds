@@ -343,6 +343,17 @@ public final class ParasiteFoundationVerifier {
                 && abilities.consumeAnchor(owner, 101L)
                 && !abilities.consumeAnchor(owner, 102L),
                 "anchoring is a single-use buff");
+        var milestoneRepair = new ParasiteAbilitySavedData();
+        check(milestoneRepair.heal(owner, body, 10F, 100L, 30), "rank 30 repair");
+        check(milestoneRepair.player(owner).readyAt(1) == 920L, "41 second cooldown");
+        milestoneRepair.interruptHealing(owner,body,3F,20,101L);
+        check(milestoneRepair.player(owner).healRemaining() > 0, "one weak hit preserves repair");
+        milestoneRepair.interruptHealing(owner,body,3F,20,102L);
+        check(milestoneRepair.player(owner).healRemaining() == 0, "second weak hit interrupts");
+        var heavy = new ParasiteAbilitySavedData();
+        check(heavy.heal(owner,body,10F,100L,30), "new repair fixture");
+        heavy.interruptHealing(owner,body,5F,30,101L);
+        check(heavy.player(owner).healRemaining() == 0, "strong hit still interrupts");
         check(abilities.heal(owner, body, 10.0F, 100L), "X starts gradual repair");
         check(abilities.healTick(owner, body, 101L, 20.0F) > 0.0F,
                 "X heals original body over time");

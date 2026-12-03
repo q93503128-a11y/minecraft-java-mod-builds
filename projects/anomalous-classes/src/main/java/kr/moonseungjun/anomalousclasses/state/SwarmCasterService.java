@@ -116,10 +116,11 @@ public final class SwarmCasterService {
                 if (state.reserveLift(SwarmFlightService.liftRequired(player), attackNear, guardNear) > 0)
                     data.changed();
             }
-            if (state.advance(server.overworld().getGameTime(), SwarmRules.maximum(level),
-                    growth.regenerationTicks(), growth.transferBudget())) data.changed();
             Monster target = selectedEnemy(player);
             if (target == null) target = nearestHostile(player.serverLevel(), player, 12);
+            boolean regroupOpportunity = target == null || state.alive() * 2L <= SwarmRules.maximum(level);
+            if (state.advance(server.overworld().getGameTime(), SwarmRules.maximum(level),
+                    growth.regenerationTicks(), growth.transferBudget(regroupOpportunity))) data.changed();
             updateRole(player, state, SwarmNodeRole.GUARD, target, level, growth);
             updateRole(player, state, SwarmNodeRole.ATTACK, target, level, growth);
             updateRole(player, state, SwarmNodeRole.REGROUP, target, level, growth);

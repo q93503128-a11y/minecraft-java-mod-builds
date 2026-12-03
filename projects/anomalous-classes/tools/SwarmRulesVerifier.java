@@ -145,6 +145,8 @@ public final class SwarmRulesVerifier {
         require(close(perks.durabilityFactor(SwarmSavedData.SwarmNodeRole.LIFT), 1.18),
                 "lift shell without free guard");
         require(perks.regenerationTicks() == 30, "36 percent faster multiplication");
+        require(perks.transferBudget(true)==7 && perks.transferBudget(false)==6,
+                "regroup milestone conditional finite transfer");
         require(perks.transferBudget() == 6, "regroup plus escort milestone");
         require(close(perks.chaseSpeedFactor(), 1.24), "pack tracking travel");
         require(close(perks.guardMoveFactor(), 1.24), "ballistic guard movement");

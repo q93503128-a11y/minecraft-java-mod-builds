@@ -118,6 +118,13 @@ public final class PuppeteerFoundationVerifier {
                 > PuppeteerRules.stats(initial, 1, ordinary).attackIntervalTicks(), "height slows attack");
         check(PuppeteerRules.stats(larger, 1, ordinary).height() == 3.0, "3m collision baseline");
 
+        check(close(PuppetEconomy.milestoneRefundRate(false,0),.75)
+                && close(PuppetEconomy.milestoneRefundRate(false,10),.78)
+                && close(PuppetEconomy.milestoneRefundRate(false,20),.81)
+                && close(PuppetEconomy.milestoneRefundRate(false,25),.84)
+                && close(PuppetEconomy.milestoneRefundRate(true,25),.54), "refund milestone ladder");
+        check(PuppetEconomy.refundNeverExceedsInput(initial,
+                PuppetEconomy.milestoneDismantleReturn(initial,false,25)), "milestone refund bounded");
         var normalRefund = PuppetEconomy.dismantleReturn(initial, false, 0);
         var brokenRefund = PuppetEconomy.dismantleReturn(initial, true, 0);
         check(PuppetEconomy.refundNeverExceedsInput(initial, normalRefund), "normal refund bounded");

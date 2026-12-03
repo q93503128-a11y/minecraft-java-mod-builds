@@ -121,6 +121,24 @@ public final class MentalDominatorRules {
         return finiteClamp(rate, 0.01, 1_000_000.0);
     }
 
+    /** Documented trial milestones; only evaluated during a valid paid channel. */
+    public static double intrusionMilestoneFactor(PlayerClassProfile profile, long elapsed,
+                                                   double healthRatio, double progress, double threat) {
+        int depth = passiveRanks(profile, "deep_infiltration");
+        int piercing = passiveRanks(profile, "resistance_piercing");
+        double result = 1.0;
+        if (depth >= 10 && elapsed >= 0 && elapsed < 30) result *= 1.12;
+        if (depth >= 20 && healthRatio <= .5) result *= 1.10;
+        if (depth >= 30 && progress >= 80.0) result *= 1.15;
+        double strength = (piercing >= 10 ? .05 : 0) + (piercing >= 20 ? .07 : 0)
+                + (piercing >= 30 ? .08 : 0);
+        return result * (1 + strength * Math.clamp(threat / 160.0, 0.0, 1.0));
+    }
+    public static double bondMilestoneFactor(PlayerClassProfile profile, boolean staying, boolean strongest) {
+        int rank = passiveRanks(profile, "mental_bond");
+        return (rank >= 20 && staying ? .88 : 1.0)
+                * (rank >= 40 && strongest ? .90 : 1.0);
+    }
     public static double maintenancePerSecond(double threat, int level, PlayerClassProfile profile) {
         MentalDominatorConfig cfg = MentalDominatorConfig.VALUES;
         int bond = passiveRanks(profile, "mental_bond");

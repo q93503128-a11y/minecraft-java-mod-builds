@@ -53,6 +53,15 @@ public final class MentalDominatorRulesVerifier {
                 "weak creature upkeep reaches zero at high level");
         check(MentalDominatorRules.maintenancePerSecond(100.0, 1, empty) > 0.0,
                 "strong creature incurs upkeep");
+        var depth = profileWithNodes(majorNodes("deep_infiltration"));
+        var pierce = profileWithNodes(majorNodes("resistance_piercing"));
+        var bond = profileWithNodes(majorNodes("mental_bond"));
+        check(close(MentalDominatorRules.intrusionMilestoneFactor(empty,0,.3,90,160),1), "no unbought milestone");
+        check(close(MentalDominatorRules.intrusionMilestoneFactor(depth,0,.3,90,160),1.12*1.10*1.15), "three depth conditions");
+        check(close(MentalDominatorRules.intrusionMilestoneFactor(depth,30,.6,79,160),1), "no unconditional depth bonus");
+        check(close(MentalDominatorRules.intrusionMilestoneFactor(pierce,0,1,0,160),1.20), "full strong threat bonus");
+        check(close(MentalDominatorRules.intrusionMilestoneFactor(pierce,0,1,0,80),1.10), "partial threat bonus");
+        check(close(MentalDominatorRules.bondMilestoneFactor(bond,true,true),.88*.90), "stay and strongest discounts");
         verifySavedStateRoundTrip();
         System.out.println("PASS: psyche growth, configurable slots, focus isolation, passive-rank mapping, upkeep floors and reductions");
     }
@@ -65,6 +74,8 @@ public final class MentalDominatorRulesVerifier {
             MentalDominatorSavedData data = new MentalDominatorSavedData();
             data.player(owner).setPsyche(37.5);
             data.player(owner).setInitialized(true);
+            check(data.player(owner).consumeFocusGuard(100), "first focus guard");
+            check(!data.player(owner).consumeFocusGuard(101), "focus guard cannot spam");
             data.put(new MentalDominatorSavedData.ControlledRecord(controlledId, owner, "minecraft:zombie", "",
                     "minecraft:overworld", 1, 64, 2, 13, 20, 12.8,
                     MentalDominatorSavedData.CommandMode.STAY, false, 1234,
@@ -86,6 +97,8 @@ public final class MentalDominatorRulesVerifier {
                     && restored.controlled(releasedId).linkState() == MentalDominatorSavedData.LinkState.RELEASE_PENDING,
                     "release pending survives restart until original entity reload");
             check(close(restored.player(owner).psyche(), 37.5), "psyche persists");
+            check(!restored.player(owner).consumeFocusGuard(459)
+                    && restored.player(owner).consumeFocusGuard(460), "focus guard cooldown persists");
             check(restored.wasReleased(releasedId), "release tombstone persists");
             restored.clearReleased(releasedId);
             check(!restored.wasReleased(releasedId), "release tombstone can be cleared after reload");

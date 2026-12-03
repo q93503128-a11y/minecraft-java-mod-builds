@@ -62,6 +62,9 @@ public record SwarmGrowthRules(int sharpJaws, int assaultTactics, int sacrificeI
     public int transferBudget() {
         return 2 + regrouping / 10 + (escortFormation >= 10 ? 1 : 0);
     }
+    public int transferBudget(boolean lowOrNoTarget) {
+        return Math.min(8, transferBudget() + (regrouping >= 20 && lowOrNoTarget ? 1 : 0));
+    }
     public double chaseSpeedFactor() {
         return 1.0 + .008 * packTracking;
     }

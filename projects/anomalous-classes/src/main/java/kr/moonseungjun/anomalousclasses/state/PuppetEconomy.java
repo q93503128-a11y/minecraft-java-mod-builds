@@ -214,6 +214,20 @@ public final class PuppetEconomy {
         return Map.of(primary, count, "minecraft:string", 1);
     }
 
+    /** Total refund-rate milestone, not a second multiplicative bonus. */
+    public static double milestoneRefundRate(boolean broken, int rank) {
+        return (broken ? .45 : .75) + (rank >= 10 ? .03 : 0)
+                + (rank >= 20 ? .03 : 0) + (rank >= 25 ? .03 : 0);
+    }
+    public static Map<String,Integer> milestoneDismantleReturn(PuppetBlueprint blueprint, boolean broken, int rank) {
+        double rate = milestoneRefundRate(broken, rank);
+        Map<String,Integer> results = new LinkedHashMap<>();
+        blueprint.materialLedger().forEach((id, paid) -> {
+            int returned = Math.min(paid, (int)Math.floor(paid * rate + 1.0e-9));
+            if (returned > 0) results.put(id, returned);
+        });
+        return Map.copyOf(results);
+    }
     /** No material can be refunded twice or above what was actually paid. */
     public static Map<String, Integer> dismantleReturn(PuppetBlueprint blueprint, boolean broken,
                                                         double materialUseBonus) {
