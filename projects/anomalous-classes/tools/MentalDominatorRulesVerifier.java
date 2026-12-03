@@ -62,6 +62,11 @@ public final class MentalDominatorRulesVerifier {
         check(close(MentalDominatorRules.intrusionMilestoneFactor(pierce,0,1,0,160),1.20), "full strong threat bonus");
         check(close(MentalDominatorRules.intrusionMilestoneFactor(pierce,0,1,0,80),1.10), "partial threat bonus");
         check(close(MentalDominatorRules.bondMilestoneFactor(bond,true,true),.88*.90), "stay and strongest discounts");
+        check(close(MentalDominatorRules.overloadDamageFactor(1,0,1),1.3), "base overload");
+        check(close(MentalDominatorRules.overloadDamageFactor(1,20,.5),1.45), "low health damage");
+        check(close(MentalDominatorRules.overloadDamageFactor(.25,0,.3),1.075), "shared damage only");
+        check(close(MentalDominatorRules.overloadUpkeepFactor(1,20,.5),1.6), "low health upkeep");
+        check(close(MentalDominatorRules.overloadUpkeepFactor(.25,0,.3),1.125), "shared upkeep");
         verifySavedStateRoundTrip();
         System.out.println("PASS: psyche growth, configurable slots, focus isolation, passive-rank mapping, upkeep floors and reductions");
     }

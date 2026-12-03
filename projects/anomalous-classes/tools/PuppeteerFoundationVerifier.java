@@ -20,6 +20,7 @@ import net.minecraft.nbt.CompoundTag;
 public final class PuppeteerFoundationVerifier {
     private PuppeteerFoundationVerifier() {}
     public static void main(String[] args) throws Exception {
+        check(PuppeteerRules.targetScanInterval(new PlayerClassProfile()) == 20, "base target scan");
         UUID owner = UUID.randomUUID(), id = UUID.randomUUID();
         Map<String,Integer> paid = PuppetEconomy.starterBlueprintLedger(PuppetBlueprint.Size.NORMAL);
         check(paid.get("minecraft:oak_planks") == 4, "starter plank count");

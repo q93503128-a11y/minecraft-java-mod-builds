@@ -228,7 +228,9 @@ public final class MentalDominatorService {
                 if (channel.progress <= 0.0) iterator.remove();
                 continue;
             }
-            Mob target = loadedMob(server, channel.target);
+            // A new capture has no ControlledRecord. Resolve the live target in the current loaded dimension.
+            Entity candidate = player.serverLevel().getEntity(channel.target);
+            Mob target = candidate instanceof Mob mob ? mob : null;
             if (target == null || findAimedMob(player) != target || captureSupportResult(player, target) != 0) {
                 interrupt(player, channel, "message.anomalousclasses.mental.intrusion_interrupted");
                 continue;
@@ -252,6 +254,7 @@ public final class MentalDominatorService {
                     ClassProfileSavedData.get(server).profile(player.getUUID()))
                     * MentalDominatorCombatService.echoMultiplier(player, target,
                     ClassProfileSavedData.get(server).profile(player.getUUID()))
+                    * MentalDominatorCombatService.suggestionIntrusionFactor(player, target)
                     * MentalDominatorRules.intrusionMilestoneFactor(
                         ClassProfileSavedData.get(server).profile(player.getUUID()),
                         tickCounter - channel.startedAt, healthRatio, channel.progress, threat)
@@ -368,6 +371,7 @@ public final class MentalDominatorService {
 
         CompoundTag persistent = target.getPersistentData();
         if (persistent.contains(ENTITY_TAG)) return false;
+        MentalDominatorCombatService.endStunForCapture(target);
         data.clearReleased(target.getUUID());
         CompoundTag marker = new CompoundTag();
         marker.putUUID("owner", player.getUUID());
@@ -533,6 +537,8 @@ public final class MentalDominatorService {
         MentalDominatorSavedData data = MentalDominatorSavedData.get(event.getEntity().level().getServer());
         Entity attacker = event.getSource().getEntity();
         if (attacker == null) return;
+        if (event.getEntity() instanceof ServerPlayer victimPlayer)
+            MentalDominatorCombatService.applySuggestionWeakness(event, victimPlayer, attacker);
         if (event.getEntity() instanceof Player victim) {
             MentalDominatorSavedData.ControlledRecord attackerRecord = data.controlled(attacker.getUUID());
             if (attackerRecord != null && attackerRecord.linkState() == MentalDominatorSavedData.LinkState.ACTIVE
@@ -763,8 +769,23 @@ public final class MentalDominatorService {
         return state.psyche() + 1.0e-8 >= cost;
     }
 
+    static boolean sameChannelTarget(ServerPlayer player, Mob target) {
+        Channel channel = CHANNELS.get(player.getUUID());
+        return target != null && channel != null && channel.active && target.getUUID().equals(channel.target);
+    }
+    static void addSuggestionProgress(ServerPlayer player, Mob target) {
+        if (captureSupportResult(player, target) != 0) return;
+        Channel channel = CHANNELS.computeIfAbsent(player.getUUID(), ignored -> new Channel());
+        if (channel.active && !target.getUUID().equals(channel.target)) return;
+        if (!target.getUUID().equals(channel.target)) channel.progress = 0;
+        channel.target = target.getUUID();
+        channel.progress = Math.min(99.0, channel.progress + 2.5);
+    }
     static boolean spendPsyche(ServerPlayer player, double cost) {
-        if (!hasPsyche(player, cost) || isChanneling(player)) return false;
+        return spendPsyche(player, cost, false);
+    }
+    static boolean spendPsyche(ServerPlayer player, double cost, boolean linkedShock) {
+        if (!hasPsyche(player, cost) || (isChanneling(player) && !linkedShock)) return false;
         MentalDominatorSavedData data = MentalDominatorSavedData.get(player.getServer());
         MentalDominatorSavedData.PlayerState state = data.player(player.getUUID());
         state.setPsyche(state.psyche() - cost);
@@ -814,7 +835,11 @@ public final class MentalDominatorService {
 
     /** 0 supported, 1 unsupported entity family, 2 protected/owned by another player. */
     private static int captureSupportResult(ServerPlayer player, Mob target) {
-        if (!(target instanceof PathfinderMob) || target.isNoAi() || target.isRemoved() || !target.isAlive()) return 1;
+        if (!(target instanceof PathfinderMob) || target.isRemoved() || !target.isAlive()
+                || (target.isNoAi() && !MentalDominatorCombatService.isStunned(target.getUUID()))) return 1;
+        if (target instanceof kr.moonseungjun.anomalousclasses.entity.PuppetEntity
+                || target instanceof kr.moonseungjun.anomalousclasses.entity.SwarmNodeEntity
+                || ParasiteSavedData.get(player.getServer()).ownerOf(target.getUUID()) != null) return 2;
         // PathfinderMob already supplies the navigation/goal APIs we need.
         // Do not blacklist every modded creature merely because its namespace is not minecraft.
         if (target instanceof TamableAnimal tame && tame.isTame()) {

@@ -96,6 +96,9 @@ public final class PuppeteerRules {
                 mitigation);
     }
 
+    public static int targetScanInterval(PlayerClassProfile profile) {
+        return Math.max(15, (int)Math.ceil(20 * (1 - .01 * Math.min(25, rank(profile, "response_attunement")))));
+    }
     public static double incomingDamageFactor(PlayerClassProfile profile, PuppetBlueprint blueprint) {
         return stats(blueprint, 1, profile).incomingDamageFactor()
                 * (1.0 - .004 * Math.min(30, rank(profile, "guarded_joints")));

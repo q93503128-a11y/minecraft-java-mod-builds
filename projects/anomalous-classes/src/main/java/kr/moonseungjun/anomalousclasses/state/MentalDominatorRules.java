@@ -134,6 +134,12 @@ public final class MentalDominatorRules {
                 + (piercing >= 30 ? .08 : 0);
         return result * (1 + strength * Math.clamp(threat / 160.0, 0.0, 1.0));
     }
+    public static double overloadDamageFactor(double share, int rank, double healthRatio) {
+        return 1 + .30 * share + (share == 1 && rank >= 20 && healthRatio <= .5 ? .15 : 0);
+    }
+    public static double overloadUpkeepFactor(double share, int rank, double healthRatio) {
+        return 1 + .50 * share + (share == 1 && rank >= 20 && healthRatio <= .5 ? .10 : 0);
+    }
     public static double bondMilestoneFactor(PlayerClassProfile profile, boolean staying, boolean strongest) {
         int rank = passiveRanks(profile, "mental_bond");
         return (rank >= 20 && staying ? .88 : 1.0)

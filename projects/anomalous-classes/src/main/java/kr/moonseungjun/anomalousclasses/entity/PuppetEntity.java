@@ -235,7 +235,8 @@ public final class PuppetEntity extends PathfinderMob {
                 case LAUNCHER -> {
                     double distance = Math.sqrt(distanceToSqr(target));
                     if (tickCount % 12 == 0) {
-                        if (distance < 5.5) {
+                        double minimumRange = PuppeteerRules.rank(profile, "response_attunement") >= 20 ? 6.5 : 5.5;
+                        if (distance < minimumRange) {
                             // Reposition instead of orbiting inside melee range.
                             Vec3 away = position().subtract(target.position());
                             if (away.horizontalDistanceSqr() > .01) {
@@ -259,7 +260,7 @@ public final class PuppetEntity extends PathfinderMob {
                         Vec3 direction = new Vec3(towardThreat.x, 0, towardThreat.z).normalize();
                         Vec3 intercept = owner.position().add(direction.scale(2.1));
                         if (tickCount % 8 == 0 &&
-                                distanceToSqr(intercept) > 1.8)
+                                (anchor == null || intercept.distanceToSqr(anchor) <= 144) && distanceToSqr(intercept) > 1.8)
                             getNavigation().moveTo(intercept.x, intercept.y, intercept.z, 1.1);
                     }
                     if (inReach(target, stats.reach()) && ready(world)) {
@@ -333,7 +334,8 @@ public final class PuppetEntity extends PathfinderMob {
                 && forced.isAlive() && !PuppetCombatService.allied(this, forced) && distanceToSqr(forced) <= 24 * 24
                 && (anchor == null || forced.distanceToSqr(anchor) <= 144))
             return forced;
-        if (PuppeteerRules.rank(profile, "response_attunement") >= 10
+        if (blueprint.device() == PuppetBlueprint.Device.SHIELD
+                && PuppeteerRules.rank(profile, "response_attunement") >= 10
                 && owner.getLastHurtByMob() instanceof Monster threat && threat.isAlive()
                 && !PuppetCombatService.allied(this, threat)
                 && distanceToSqr(threat) <= 16 * 16
@@ -347,7 +349,7 @@ public final class PuppetEntity extends PathfinderMob {
                     && (anchor == null || cached.distanceToSqr(anchor) <= 144)) return cached;
             return null;
         }
-        nextTargetScan = world.getGameTime() + 20L;
+        nextTargetScan = world.getGameTime() + PuppeteerRules.targetScanInterval(profile);
         AABB range = getBoundingBox().inflate(11.0);
         Monster closest = null;
         double best = Double.MAX_VALUE;

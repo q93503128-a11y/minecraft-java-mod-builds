@@ -37,13 +37,16 @@ public final class MentalDominatorCombatService {
         static Spell of(int value) { return value >= 0 && value < values().length ? values()[value] : null; }
     }
     private record Stun(Mob mob, long expires) {}
-    private record Overload(Mob mob, long expires) {}
+    private record Overload(Mob mob, UUID owner, long expires, double share, int rank) {}
+    private record Link(UUID owner, UUID target) {}
     private record Echo(UUID target, long expires) {}
 
     private static final Map<UUID, EnumMap<Spell, Long>> COOLDOWNS = new HashMap<>();
     private static final Map<UUID, Stun> STUNS = new HashMap<>();
     private static final Map<UUID, Overload> OVERLOADS = new HashMap<>();
     private static final Map<UUID, Echo> ECHOES = new HashMap<>();
+    private static final Map<Link, Long> SUGGESTION_WEAKNESS = new HashMap<>();
+    private static final Map<Link, Long> SUGGESTION_OPENING = new HashMap<>();
     private static MinecraftServer activeServer;
     private static long now;
 
@@ -53,7 +56,11 @@ public final class MentalDominatorCombatService {
         if (player.getServer() == null || !player.isAlive() || !MentalDominatorService.isMental(player)) return;
         Spell spell = Spell.of(ability);
         if (spell == null) return;
-        if (MentalDominatorService.isChanneling(player)) {
+        PlayerClassProfile profile = ClassProfileSavedData.get(player.getServer()).profile(player.getUUID());
+        boolean linkedShock = spell == Spell.SHOCK
+                && MentalDominatorRules.passiveRanks(profile, "shock_echo") >= 10
+                && MentalDominatorService.sameChannelTarget(player, MentalDominatorService.findAimedMob(player));
+        if (MentalDominatorService.isChanneling(player) && !linkedShock) {
             tell(player, "message.anomalousclasses.mental_spell.channeling");
             return;
         }
@@ -96,7 +103,6 @@ public final class MentalDominatorCombatService {
             return;
         }
 
-        PlayerClassProfile profile = ClassProfileSavedData.get(player.getServer()).profile(player.getUUID());
         List<Mob> affected = List.of();
         if (spell == Spell.CONTAINMENT) {
             double radius = MentalDominatorConfig.value(cfg.containmentRadius)
@@ -111,7 +117,7 @@ public final class MentalDominatorCombatService {
             }
         }
         // All invalid and empty-target requests return before the server spends anything.
-        if (!MentalDominatorService.spendPsyche(player, cost)) {
+        if (!MentalDominatorService.spendPsyche(player, cost, linkedShock)) {
             tell(player, "message.anomalousclasses.mental.insufficient_psyche");
             return;
         }
@@ -129,9 +135,11 @@ public final class MentalDominatorCombatService {
             case SHOCK -> {
                 float damage = (float) Math.min(150.0, MentalDominatorConfig.value(cfg.shockDamage)
                         * (1.0 + 0.035 * (Math.max(1, level) - 1)));
-                aimed.hurt(player.damageSources().playerAttack(player), damage);
-                stun(aimed, 12);
-                ECHOES.put(player.getUUID(), new Echo(aimed.getUUID(), now + 80));
+                boolean landed = aimed.hurt(player.damageSources().playerAttack(player), damage);
+                if (landed && aimed.isAlive()) {
+                    stun(aimed, 12);
+                    ECHOES.put(player.getUUID(), new Echo(aimed.getUUID(), now + 80));
+                }
                 particles(world, aimed, ParticleTypes.ENCHANTED_HIT, 22);
                 tell(player, "message.anomalousclasses.mental_spell.shock");
             }
@@ -140,14 +148,28 @@ public final class MentalDominatorCombatService {
                 float base = (float) Math.max(3.0, Math.min(200.0, attack * 1.5 + 3.0));
                 float damage = (float) (base * (1.0 + 0.01 * Math.min(25,
                         MentalDominatorRules.passiveRanks(profile, "suggestion_depth"))));
-                aimed.hurt(aimed.damageSources().mobAttack(aimed), damage);
+                int rank = MentalDominatorRules.passiveRanks(profile, "suggestion_depth");
+                if (aimed.hurt(aimed.damageSources().mobAttack(aimed), damage) && aimed.isAlive()) {
+                    Link link = new Link(player.getUUID(), aimed.getUUID());
+                    if (rank >= 10) SUGGESTION_WEAKNESS.put(link, now + 40);
+                    if (rank >= 20) MentalDominatorService.addSuggestionProgress(player, aimed);
+                    if (rank >= 25) SUGGESTION_OPENING.put(link, now + 80);
+                }
                 particles(world, aimed, ParticleTypes.WITCH, 32);
                 tell(player, "message.anomalousclasses.mental_spell.suggestion");
             }
             case OVERLOAD -> {
                 int ticks = MentalDominatorConfig.value(cfg.overloadDuration)
                         + (int) Math.round(2.4 * MentalDominatorRules.passiveRanks(profile, "overload_duration"));
-                overload(aimed, ticks);
+                int rank = MentalDominatorRules.passiveRanks(profile, "overload_duration");
+                overload(player, aimed, ticks, 1.0, rank);
+                if (rank >= 25) {
+                    world.getEntitiesOfClass(Mob.class, aimed.getBoundingBox().inflate(8),
+                            mob -> mob != aimed && mob.isAlive() && mob.distanceToSqr(aimed) <= 64
+                                    && !OVERLOADS.containsKey(mob.getUUID()) && ownsActive(data, player, mob))
+                        .stream().sorted(java.util.Comparator.comparingDouble(mob -> mob.distanceToSqr(aimed)))
+                        .limit(2).forEach(mob -> overload(player, mob, ticks, .25, 0));
+                }
                 particles(world, aimed, ParticleTypes.END_ROD, 38);
                 tell(player, "message.anomalousclasses.mental_spell.overload");
             }
@@ -175,9 +197,28 @@ public final class MentalDominatorCombatService {
         return 1.0 + 0.008 * Math.min(20, MentalDominatorRules.passiveRanks(profile, "shock_echo"));
     }
 
+    public static double suggestionIntrusionFactor(ServerPlayer owner, Mob target) {
+        return SUGGESTION_OPENING.getOrDefault(new Link(owner.getUUID(), target.getUUID()), 0L) > now ? 1.12 : 1.0;
+    }
+    public static void applySuggestionWeakness(net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Pre event,
+                                                ServerPlayer victim, net.minecraft.world.entity.Entity attacker) {
+        if (MentalDominatorService.isMental(victim) && event.getNewDamage() > 0
+                && SUGGESTION_WEAKNESS.getOrDefault(new Link(victim.getUUID(), attacker.getUUID()), 0L) > now)
+            event.setNewDamage(event.getNewDamage() * .90F);
+    }
+    private static boolean ownsActive(MentalDominatorSavedData data, ServerPlayer owner, Mob mob) {
+        var record = data.controlled(mob.getUUID());
+        return record != null && record.ownerId().equals(owner.getUUID())
+                && record.linkState() == MentalDominatorSavedData.LinkState.ACTIVE;
+    }
+    private static double healthRatio(Mob mob) {
+        return mob.getHealth() / Math.max(1F, mob.getMaxHealth());
+    }
     public static double upkeepMultiplier(UUID entityId) {
         Overload effect = OVERLOADS.get(entityId);
-        return effect != null && effect.expires() > now ? 1.5 : 1.0;
+        return effect != null && effect.expires() > now
+                ? MentalDominatorRules.overloadUpkeepFactor(effect.share(), effect.rank(), healthRatio(effect.mob()))
+                : 1.0;
     }
 
     /** Applies the same +30% outgoing hit multiplier to melee and ranged attacks. */
@@ -191,8 +232,11 @@ public final class MentalDominatorCombatService {
         ServerPlayer owner = MentalDominatorService.onlineOwner(server, attackerRecord.ownerId());
         if (!MentalDominatorService.isValidCombatTarget(owner, event.getEntity(),
                 attackerRecord.allowPlayerDamage())) return;
+        Overload effect = OVERLOADS.get(attackerRecord.entityId());
+        if (!MentalDominatorService.isMental(owner) || !effect.owner().equals(attackerRecord.ownerId())) return;
         event.setNewDamage((float) Math.min(1_000_000.0,
-                event.getNewDamage() * 1.30));
+                event.getNewDamage() * MentalDominatorRules.overloadDamageFactor(
+                        effect.share(), effect.rank(), healthRatio(effect.mob()))));
     }
 
     public static boolean isStunned(UUID entityId) { return STUNS.containsKey(entityId); }
@@ -201,6 +245,8 @@ public final class MentalDominatorCombatService {
         if (activeServer != server) {
             COOLDOWNS.clear();
             ECHOES.clear();
+            SUGGESTION_WEAKNESS.clear();
+            SUGGESTION_OPENING.clear();
             STUNS.clear();
             OVERLOADS.clear();
             activeServer = server;
@@ -221,12 +267,16 @@ public final class MentalDominatorCombatService {
             Overload status = entry.getValue();
             MentalDominatorSavedData.ControlledRecord record = data.controlled(entry.getKey());
             if (status.expires() <= tick || !status.mob().isAlive() || status.mob().isRemoved()
-                    || record == null || record.linkState() != MentalDominatorSavedData.LinkState.ACTIVE) {
+                    || record == null || record.linkState() != MentalDominatorSavedData.LinkState.ACTIVE
+                    || !status.owner().equals(record.ownerId())
+                    || !MentalDominatorService.isMental(MentalDominatorService.onlineOwner(server, status.owner()))) {
                 clearOverload(status.mob());
                 buffIt.remove();
             }
         }
         ECHOES.entrySet().removeIf(entry -> entry.getValue().expires() <= tick);
+        SUGGESTION_WEAKNESS.entrySet().removeIf(entry -> entry.getValue() <= tick);
+        SUGGESTION_OPENING.entrySet().removeIf(entry -> entry.getValue() <= tick);
         if (tick % 1200L == 0L) {
             COOLDOWNS.entrySet().removeIf(entry ->
                     entry.getValue().values().stream().allMatch(expiry -> expiry <= tick));
@@ -266,20 +316,31 @@ public final class MentalDominatorCombatService {
         mob.getPersistentData().remove(STUN_TAG);
     }
 
-    private static void overload(Mob mob, int duration) {
+    static void endStunForCapture(Mob mob) {
+        if (STUNS.remove(mob.getUUID()) != null) clearStun(mob);
+    }
+    private static void overload(ServerPlayer owner, Mob mob, int duration, double share, int rank) {
         // Damage is scaled in the authoritative damage event for both melee and projectiles.
         AttributeInstance speed = mob.getAttribute(Attributes.MOVEMENT_SPEED);
         if (speed != null) {
             speed.removeModifier(SPEED_BOOST);
-            speed.addTransientModifier(new AttributeModifier(SPEED_BOOST, 0.15,
+            speed.addTransientModifier(new AttributeModifier(SPEED_BOOST, 0.15 * share,
                     AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
         }
-        OVERLOADS.put(mob.getUUID(), new Overload(mob, now + duration));
+        AttributeInstance attackSpeed = mob.getAttribute(Attributes.ATTACK_SPEED);
+        if (attackSpeed != null && share == 1 && rank >= 10) {
+            attackSpeed.removeModifier(SPEED_BOOST);
+            attackSpeed.addTransientModifier(new AttributeModifier(SPEED_BOOST, .10,
+                    AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        }
+        OVERLOADS.put(mob.getUUID(), new Overload(mob, owner.getUUID(), now + duration, share, rank));
     }
 
     private static void clearOverload(Mob mob) {
         AttributeInstance speed = mob.getAttribute(Attributes.MOVEMENT_SPEED);
         if (speed != null) speed.removeModifier(SPEED_BOOST);
+        AttributeInstance attackSpeed = mob.getAttribute(Attributes.ATTACK_SPEED);
+        if (attackSpeed != null) attackSpeed.removeModifier(SPEED_BOOST);
     }
 
     private static void particles(ServerLevel world, Mob mob, ParticleOptions type, int count) {
