@@ -9,14 +9,16 @@ import net.minecraft.world.entity.Mob;
 /** Read-only management contract. Missing live data is absent rather than guessed. */
 public final class ClassManagementSnapshot{
     private ClassManagementSnapshot(){}
-    public static CompoundTag of(ServerPlayer player,ClassId id){
+    public static CompoundTag of(ServerPlayer player,ClassId id){return of(player,id,0);}
+    public static CompoundTag of(ServerPlayer player,ClassId id,int requestedPage){
         var server=player.getServer();var owner=player.getUUID();var out=new CompoundTag();
         switch(id){
             case PUPPETEER -> {
                 var entries=PuppetRegistrySavedData.get(server).ownedBy(owner);
-                out.putInt("total",entries.size());out.putBoolean("truncated",entries.size()>256);
+                int pages=Math.max(1,(entries.size()+63)/64),page=Math.clamp(requestedPage,0,pages-1);
+                out.putInt("total",entries.size());out.putInt("page",page);out.putInt("pages",pages);
                 ListTag rows=new ListTag();
-                for(var e:entries.stream().limit(256).toList()){
+                for(var e:entries.stream().skip(page*64L).limit(64).toList()){
                     var b=e.blueprint();CompoundTag row=b.save();
                     row.putString("location",e.location().name());row.putInt("revision",e.revision());
                     if(e.location()==PuppetRegistrySavedData.Location.DEPLOYED){
@@ -55,6 +57,13 @@ public final class ClassManagementSnapshot{
                     rows.add(row);
                 }
                 out.put("bonds",rows);
+                ListTag patrons=new ListTag();
+                for(var patron:PactCatalog.all().values().stream().sorted(java.util.Comparator.comparingInt(PactCatalog.Patron::tier).thenComparing(PactCatalog.Patron::id)).toList()){
+                    var row=new CompoundTag();row.putString("id",patron.id());row.putString("name",patron.name());row.putInt("tier",patron.tier());
+                    row.putBoolean("signed",s.has(patron.id()));row.putBoolean("accessible",patron.accessible());row.putBoolean("unpaid",s.hasOutstandingRelease(patron.id()));row.putBoolean("enabled",patron.enabled());
+                    patrons.add(row);
+                }
+                out.put("patrons",patrons);
             }
             default -> {}
         }

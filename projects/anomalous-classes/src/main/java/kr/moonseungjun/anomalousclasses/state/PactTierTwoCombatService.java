@@ -32,7 +32,7 @@ public final class PactTierTwoCombatService {
     private static final class State {
         long stormUntil, stormLandingPending, chargeUntil, chargeReadyAt, lastStormLanding;
         long pressureUntil, tideComboUntil, lastSeaHeal, sheroDodgeUntil, lastSheroPrecision;
-        Mob sheroDelayedTarget;
+        LivingEntity sheroDelayedTarget;
         long sheroDelayedAt;
         float sheroDelayedDamage;
         long hasteShieldUntil, repayWindow;
@@ -116,10 +116,10 @@ public final class PactTierTwoCombatService {
                 int hits=0;
                 boolean leapCombo=state.stormUntil>time;
                 double power=leapCombo?1.25:1;
-                Mob proofTarget=null,chainTarget=null;
-                for(Mob victim:owner.serverLevel().getEntitiesOfClass(Mob.class,
+                LivingEntity proofTarget=null,chainTarget=null;
+                for(LivingEntity victim:owner.serverLevel().getEntitiesOfClass(LivingEntity.class,
                         new AABB(center.subtract(3.5,3.5,3.5),center.add(3.5,3.5,3.5)),
-                        target->PactCombatService.enemy(owner,target))) {
+                        target->PactCombatService.combatTarget(owner,target))) {
                     if(victim.position().distanceToSqr(center)>12.25
                             || !owner.hasLineOfSight(victim)) continue;
                     if(PactCombatService.activeImpact(owner,victim,patron,16*power)) {
@@ -141,7 +141,7 @@ public final class PactTierTwoCombatService {
                 return true;
             }
             case "tide_grasp" -> {
-                Mob victim=PactCombatService.aimed(owner,12);
+                LivingEntity victim=PactCombatService.aimed(owner,12);
                 if(victim==null) {say(owner,"message.anomalousclasses.pact.no_target");return false;}
                 if(PactCombatService.activeImpact(owner,victim,patron,6)) {
                     Vec3 drag=owner.position().subtract(victim.position());
@@ -156,16 +156,16 @@ public final class PactTierTwoCombatService {
                 return true;
             }
             case "abyss_pressure" -> {
-                Mob focus=PactCombatService.aimed(owner,9);
+                LivingEntity focus=PactCombatService.aimed(owner,9);
                 if(focus==null) {say(owner,"message.anomalousclasses.pact.no_target");return false;}
                 Vec3 center=focus.position();
                 int hits=0;
                 boolean tideCombo=state.tideComboUntil>time;
                 double radius=2.5+.25*depth(owner,"nerea");
-                Mob proofTarget=null;
-                for(Mob victim:owner.serverLevel().getEntitiesOfClass(Mob.class,
+                LivingEntity proofTarget=null;
+                for(LivingEntity victim:owner.serverLevel().getEntitiesOfClass(LivingEntity.class,
                         focus.getBoundingBox().inflate(radius),
-                        target->PactCombatService.enemy(owner,target))) {
+                        target->PactCombatService.combatTarget(owner,target))) {
                     if(victim.position().distanceToSqr(center)>radius*radius
                             || !owner.hasLineOfSight(victim)) continue;
                     double comboBonus=tideCombo && depth(owner,"nerea")>=2 ? 1.2 : 1.0;
@@ -177,17 +177,17 @@ public final class PactTierTwoCombatService {
                 if(hits==0) return false;
                 if(tideCombo) {
                     PactDeepeningService.record(owner,"nerea","tide_to_pressure",proofTarget);
-                    PactCovenantService.onNereaWaterCombo(owner,proofTarget.getUUID());
+                    if(proofTarget instanceof Mob)PactCovenantService.onNereaWaterCombo(owner,proofTarget.getUUID());
                 }
                 state.tideComboUntil=0;
                 state.pressureUntil=time+80;
                 return true;
             }
             case "observed_retribution" -> {
-                Mob victim=PactCombatService.aimed(owner,14);
+                LivingEntity victim=PactCombatService.aimed(owner,14);
                 if(victim==null) {say(owner,"message.anomalousclasses.pact.no_target");return false;}
                 boolean nearMiss=state.sheroDodgeUntil>time;
-                boolean focusedOnOwner=victim.getTarget()==owner;
+                boolean focusedOnOwner=victim instanceof Mob hostile && hostile.getTarget()==owner;
                 boolean landed=PactCombatService.activeImpact(owner,victim,patron,
                         (14+depth(owner,"shero"))*(nearMiss?1.35:1.0));
                 if(!landed)return false;
@@ -208,9 +208,9 @@ public final class PactTierTwoCombatService {
                     say(owner,"message.anomalousclasses.pact.outstanding_debt");return false;
                 }
                 int damaged=0;
-                for(Mob target:owner.serverLevel().getEntitiesOfClass(Mob.class,
+                for(LivingEntity target:owner.serverLevel().getEntitiesOfClass(LivingEntity.class,
                         owner.getBoundingBox().inflate(4),
-                        mob->PactCombatService.enemy(owner,mob) && mob.distanceToSqr(owner)<=16)) {
+                        mob->PactCombatService.combatTarget(owner,mob) && mob.distanceToSqr(owner)<=16)) {
                     if(owner.hasLineOfSight(target)
                             && PactCombatService.activeImpact(owner,target,patron,15+2*depth(owner,"hastel")))damaged++;
                 }
@@ -356,11 +356,11 @@ public final class PactTierTwoCombatService {
             if(owner==null||!PactService.isPact(owner)){it.remove();continue;}
             State state=row.getValue();
             if(state.sheroDelayedTarget!=null && state.sheroDelayedAt<=time) {
-                Mob marked=state.sheroDelayedTarget;
+                LivingEntity marked=state.sheroDelayedTarget;
                 state.sheroDelayedTarget=null;
                 if(has(owner,"shero") && marked.isAlive() && marked.level()==owner.level()
                         && owner.distanceToSqr(marked)<256
-                        && PactCombatService.enemy(owner,marked) && owner.hasLineOfSight(marked))
+                        && PactCombatService.combatTarget(owner,marked) && owner.hasLineOfSight(marked))
                     PactCombatService.impactAmount(owner,marked,state.sheroDelayedDamage);
             }
             if(has(owner,"karda") && state.stormLandingPending>time && owner.onGround()) {

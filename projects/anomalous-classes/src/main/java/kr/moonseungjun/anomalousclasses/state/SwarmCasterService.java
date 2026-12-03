@@ -21,6 +21,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
@@ -116,7 +117,7 @@ public final class SwarmCasterService {
                 if (state.reserveLift(SwarmFlightService.liftRequired(player), attackNear, guardNear) > 0)
                     data.changed();
             }
-            Monster target = selectedEnemy(player);
+            LivingEntity target = selectedEnemy(player);
             if (target == null) target = nearestHostile(player.serverLevel(), player, 12);
             boolean regroupOpportunity = target == null || state.alive() * 2L <= SwarmRules.maximum(level);
             if (state.advance(server.overworld().getGameTime(), SwarmRules.maximum(level),
@@ -145,10 +146,12 @@ public final class SwarmCasterService {
         }
     }
 
-    private static boolean validEnemy(ServerPlayer owner, Monster enemy) {
+    private static boolean validEnemy(ServerPlayer owner, LivingEntity enemy) {
         if (enemy == null || !enemy.isAlive() || owner.level() != enemy.level()
                 || owner.distanceToSqr(enemy) > TARGET_RANGE * TARGET_RANGE
                 || owner.isAlliedTo(enemy) || enemy.isAlliedTo(owner)) return false;
+        if(enemy instanceof ServerPlayer)return ClassCombatAuthority.canAttackPlayer(owner,enemy);
+        if(!(enemy instanceof Monster))return false;
         // Match the existing PvE target exclusion for controlled creatures.
         // The automatic swarm must not treat another player's occupied host as a wild monster.
         if (ParasiteSavedData.get(owner.getServer()).ownerOf(enemy.getUUID()) != null) return false;
@@ -156,25 +159,25 @@ public final class SwarmCasterService {
         return controlled == null || controlled.linkState() != MentalDominatorSavedData.LinkState.ACTIVE;
     }
 
-    private static Monster selectedEnemy(ServerPlayer player) {
+    private static LivingEntity selectedEnemy(ServerPlayer player) {
         UUID selected = PRIORITY_TARGETS.get(player.getUUID());
         if (selected == null) return null;
         Entity candidate = player.serverLevel().getEntity(selected);
-        if (candidate instanceof Monster enemy && validEnemy(player, enemy)) return enemy;
+        if (candidate instanceof LivingEntity enemy && validEnemy(player, enemy)) return enemy;
         PRIORITY_TARGETS.remove(player.getUUID());
         RUSH_ORDERS.remove(player.getUUID());
         return null;
     }
 
-    private static Monster aimedEnemy(ServerPlayer player) {
+    private static LivingEntity aimedEnemy(ServerPlayer player) {
         Vec3 eye = player.getEyePosition();
         Vec3 direction = player.getLookAngle().scale(TARGET_RANGE);
         Vec3 end = eye.add(direction);
         var hit = ProjectileUtil.getEntityHitResult(player, eye, end,
                 player.getBoundingBox().expandTowards(direction).inflate(1.0),
-                entity -> entity instanceof Monster mob && validEnemy(player, mob),
+                entity -> entity instanceof LivingEntity mob && validEnemy(player, mob),
                 TARGET_RANGE * TARGET_RANGE);
-        if (hit == null || !(hit.getEntity() instanceof Monster target)) return null;
+        if (hit == null || !(hit.getEntity() instanceof LivingEntity target)) return null;
         BlockHitResult wall = player.serverLevel().clip(new ClipContext(eye, end,
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
         if (wall.getType() != HitResult.Type.MISS
@@ -184,7 +187,7 @@ public final class SwarmCasterService {
     }
 
     private static void designateTarget(ServerPlayer player) {
-        Monster target = aimedEnemy(player);
+        LivingEntity target = aimedEnemy(player);
         if (target == null) {
             PRIORITY_TARGETS.remove(player.getUUID());
             RUSH_ORDERS.remove(player.getUUID());
@@ -220,7 +223,7 @@ public final class SwarmCasterService {
             say(player, "message.anomalousclasses.swarm.no_attackers");
             return;
         }
-        Monster target = selectedEnemy(player);
+        LivingEntity target = selectedEnemy(player);
         if (target == null) target = nearestHostile(player.serverLevel(), player, 12.0);
         if (target == null) {
             say(player, "message.anomalousclasses.swarm.no_target");
@@ -245,7 +248,7 @@ public final class SwarmCasterService {
             say(player, "message.anomalousclasses.swarm.no_attackers");
             return;
         }
-        Monster target = selectedEnemy(player);
+        LivingEntity target = selectedEnemy(player);
         if (target == null) target = nearestHostile(player.serverLevel(), player, 12);
         // Sacrifice may only occur at a *real* deployed attack position.
         if (target == null || node.distanceToSqr(target) > 9.0
@@ -261,7 +264,7 @@ public final class SwarmCasterService {
                 * growth.sacrificeAttackFactor());
         // Capture physically reachable secondary enemies before the first blow
         // can kill or remove its primary target.
-        final Monster primary = target;
+        final LivingEntity primary = target;
         var secondary = player.serverLevel().getEntitiesOfClass(Monster.class,
                 target.getBoundingBox().inflate(2.0),
                 candidate -> candidate != primary && validEnemy(player, candidate)
@@ -341,7 +344,7 @@ public final class SwarmCasterService {
     }
 
     private static void updateRole(ServerPlayer player, SwarmSavedData.State state,
-                                   SwarmNodeRole role, Monster threat, int level,
+                                   SwarmNodeRole role, LivingEntity threat, int level,
                                    SwarmGrowthRules growth) {
         UUID id = player.getUUID();
         EnumMap<SwarmNodeRole, SwarmNodeEntity> map =

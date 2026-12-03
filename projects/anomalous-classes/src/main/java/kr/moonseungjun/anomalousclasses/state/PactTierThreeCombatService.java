@@ -72,8 +72,8 @@ public final class PactTierThreeCombatService {
                 var targets=PactCombatService.cone(player,7+stage,.78,18);
                 if(targets.isEmpty()){hint(player,"message.anomalousclasses.pact.no_target");return false;}
                 int landed=0;
-                Mob proofTarget=null,secondary=null;
-                for(Mob target:targets) {
+                LivingEntity proofTarget=null,secondary=null;
+                for(LivingEntity target:targets) {
                     boolean marked=state.verdictMarks.getOrDefault(target.getUUID(),0L)>tick;
                     double modifier=marked?1.25:1.0;
                     if(PactCombatService.activeImpact(player,target,patron,28*modifier)) {
@@ -99,8 +99,8 @@ public final class PactTierThreeCombatService {
                 var targets=PactCombatService.cone(player,9,.70,18);
                 if(targets.isEmpty()){hint(player,"message.anomalousclasses.pact.no_target");return false;}
                 int landed=0,chained=0;
-                Mob proofTarget=null;
-                for(Mob target:targets) {
+                LivingEntity proofTarget=null;
+                for(LivingEntity target:targets) {
                     boolean marked=state.fireMarks.getOrDefault(target.getUUID(),0L)>tick;
                     if(PactCombatService.activeImpact(player,target,patron,30)) {
                         landed++;
@@ -138,8 +138,8 @@ public final class PactTierThreeCombatService {
                 boolean armored=state.stoneUntil>tick && state.stoneIntegrity>0;
                 boolean shatteredResponse=stage>=2 && state.stoneShatterFollowupUntil>tick;
                 int landed=0;
-                Mob proofTarget=null;
-                for(Mob target:targets) {
+                LivingEntity proofTarget=null;
+                for(LivingEntity target:targets) {
                     if(PactCombatService.activeImpact(player,target,patron,28*(shatteredResponse?1.25:1.0))) {
                         landed++;
                         if(proofTarget==null)proofTarget=target;
@@ -153,7 +153,7 @@ public final class PactTierThreeCombatService {
                 return landed>0;
             }
             case "record_reprise" -> {
-                Mob target=PactCombatService.aimed(player,16);
+                LivingEntity target=PactCombatService.aimed(player,16);
                 if(target==null){hint(player,"message.anomalousclasses.pact.no_target");return false;}
                 var observations=PactSavedData.get(player.getServer()).player(player.getUUID()).observations();
                 boolean fresh=!state.lastObserved.isBlank() && state.recordAdaptUntil>tick
@@ -167,7 +167,7 @@ public final class PactTierThreeCombatService {
                     switch(recent) {
                         case "melee" -> {if(target.isAlive())PactCombatService.activeImpact(player,target,patron,3+stage);}
                         case "projectile" -> {if(target.isAlive())PactCombatService.activeImpact(player,target,patron,4+stage);}
-                        case "fire" -> {if(target.isAlive())target.setRemainingFireTicks(
+                        case "fire" -> {if(target.isAlive() && !(target instanceof ServerPlayer))target.setRemainingFireTicks(
                                 Math.max(target.getRemainingFireTicks(),40+15*stage));}
                         case "impact" -> {if(target.isAlive())target.knockback(.6+.1*stage,
                                 player.getX()-target.getX(),player.getZ()-target.getZ());}

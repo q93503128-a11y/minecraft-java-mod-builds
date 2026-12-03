@@ -32,6 +32,25 @@ public final class ProfileService {
                 () -> ClassSelectionService.openMenu(player));
     }
 
+    public static void managementAction(ServerPlayer player,kr.moonseungjun.anomalousclasses.network.payload.ClassManagementActionPayload request){
+        if(player.getServer()==null||!player.isAlive()||player.isSpectator())return;
+        var profile=ClassProfileSavedData.get(player.getServer()).profile(player.getUUID());
+        ClassId id=profile.currentClass().orElse(null);
+        if(id==null||id.networkIndex()!=request.classIndex())return;
+        if(id==ClassId.MENTAL_DOMINATOR||id==ClassId.SWARM_CASTER)return;
+        int action=request.action();boolean success=false;
+        if(action==0)success=true;
+        else if(profile.revision()==request.profileRevision()){
+            if(action==1&&id==ClassId.PUPPETEER)success=PuppetService.recallFromManagement(player,request.target(),request.targetRevision());
+            else if(action==2&&id==ClassId.BARRIER_CASTER)success=BarrierCasterService.cancelOwned(player,request.target());
+            else if(action==3&&id==ClassId.PARASITE_MORPHER){
+                ParasiteTraitService.input(player,-1);success=true;
+            }
+        }
+        var snapshot=ClassManagementSnapshot.of(player,id,request.page());
+        snapshot.putInt("result",success?1:2);
+        ClassNetwork.sendToPlayer(player,new ClassManagementStatePayload(ProfileStatePayload.from(player,profile,id),snapshot));
+    }
     public static boolean grantLevelsForTesting(ServerPlayer player, int levels) {
         if (levels < 1 || levels > 100_000 || player.getServer() == null) return false;
         ClassProfileSavedData savedData = ClassProfileSavedData.get(player.getServer());

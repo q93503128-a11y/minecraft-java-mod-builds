@@ -56,8 +56,8 @@ public final class PactTierFourCombatService {
                 .player(player.getUUID()).bond(patron);
         return bond==null?0:bond.deepening();
     }
-    private static boolean strongEnemy(ServerPlayer owner,Mob target) {
-        return target.getMaxHealth()>=ELITE_MIN_HEALTH && target(owner,target);
+    private static boolean strongEnemy(ServerPlayer owner,LivingEntity target) {
+        return target instanceof Mob && target.getMaxHealth()>=ELITE_MIN_HEALTH && target(owner,target);
     }
     private static void mark(Map<UUID,Long> observed,UUID target,long expiry) {
         if(observed.size()>=64) {
@@ -87,8 +87,8 @@ public final class PactTierFourCombatService {
                 Vec3 eye=player.getEyePosition(),look=player.getLookAngle();
                 int stage=depth(player,"nahar"),landed=0;
                 boolean recorded=s.starRecordUntil>now;
-                Mob first=null;
-                for(Mob mob:PactCombatService.cone(player,18+stage,.75,24)) {
+                LivingEntity first=null;
+                for(LivingEntity mob:PactCombatService.cone(player,18+stage,.75,24)) {
                     Vec3 offset=mob.getEyePosition().subtract(eye);
                     double forward=offset.dot(look);
                     if(forward<=0 || forward>18+stage
@@ -116,8 +116,8 @@ public final class PactTierFourCombatService {
                 var targets=PactCombatService.cone(player,9+stage,.74,18);
                 boolean guarded=s.oathGuardUntil>now;
                 int landed=0;
-                Mob first=null,extra=null;
-                for(Mob enemy:targets) {
+                LivingEntity first=null,extra=null;
+                for(LivingEntity enemy:targets) {
                     boolean elite=stage>=1 && guarded && strongEnemy(player,enemy);
                     if(elite)mark(s.oathFoes,enemy.getUUID(),now+240);
                     if(PactCombatService.activeImpact(player,enemy,PactCatalog.get("rakiel"),52)) {
@@ -149,8 +149,8 @@ public final class PactTierFourCombatService {
                 boolean armored=s.continentUntil>now && s.continentIntegrity>0;
                 boolean tested=s.continentAbsorbed>=16 && armored;
                 int landed=0;
-                Mob first=null;
-                for(Mob enemy:PactCombatService.cone(player,8,.56,24)) {
+                LivingEntity first=null;
+                for(LivingEntity enemy:PactCombatService.cone(player,8,.56,24)) {
                     boolean elite=stage>=1 && tested && strongEnemy(player,enemy);
                     if(elite)mark(s.continentFoes,enemy.getUUID(),now+240);
                     if(PactCombatService.activeImpact(player,enemy,PactCatalog.get("ormas"),60*(tested && stage>=2?1.25:1.0))) {
@@ -168,7 +168,7 @@ public final class PactTierFourCombatService {
             }
             case "first_root" -> {
                 int stage=depth(player,"viar"),landed=0;
-                for(Mob enemy:PactCombatService.cone(player,11+stage,.73,24)) {
+                for(LivingEntity enemy:PactCombatService.cone(player,11+stage,.73,24)) {
                     if(PactCombatService.activeImpact(player,enemy,PactCatalog.get("viar"),54)) {
                         landed++;
                         if(enemy.isAlive()) {

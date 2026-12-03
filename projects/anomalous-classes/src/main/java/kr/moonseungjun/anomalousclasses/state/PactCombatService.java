@@ -33,7 +33,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 public final class PactCombatService {
     private static MinecraftServer activeServer;
     private static final Map<UUID, Battle> BATTLES = new HashMap<>();
-    private record TimedHit(Mob target, long due) {}
+    private record TimedHit(LivingEntity target, long due) {}
     private record Ward(UUID owner, UUID protectedId, long until, double cap) {}
     private static final class Battle {
         int page;
@@ -67,6 +67,9 @@ public final class PactCombatService {
                 && !(entity instanceof PuppetEntity)
                 && MentalDominatorService.isValidCombatTarget(player, entity)
                 && ParasiteSavedData.get(player.getServer()).ownerOf(entity.getUUID()) == null;
+    }
+    static boolean combatTarget(ServerPlayer player,LivingEntity entity){
+        return entity instanceof ServerPlayer ? ClassCombatAuthority.canAttackPlayer(player,entity) : enemy(player,entity);
     }
     private static void tell(ServerPlayer player, String key, Object... args) {
         player.displayClientMessage(Component.translatable(key,args),true);
@@ -173,26 +176,26 @@ public final class PactCombatService {
                 * PactPassiveRules.directFactor(PactPassiveRules.rank(profile, "power_condensation"))
                 * PactPassiveRules.dualFactor(dual, linked));
     }
-    static boolean activeImpact(ServerPlayer player, Mob mob, PactCatalog.Patron patron, double damage) {
+    static boolean activeImpact(ServerPlayer player, LivingEntity mob, PactCatalog.Patron patron, double damage) {
         return impactAmount(player, mob, activePower(player, patron, damage));
     }
-    static boolean impactAmount(ServerPlayer player, Mob mob, float amount) {
-        if (amount <= 0 || !Float.isFinite(amount)) return false;
+    static boolean impactAmount(ServerPlayer player, LivingEntity mob, float amount) {
+        if (!combatTarget(player,mob) || amount <= 0 || !Float.isFinite(amount)) return false;
         boolean landed = mob.hurt(player.damageSources().source(DamageTypes.MAGIC, player), amount);
         if (landed) CombatTracker.markOwnedCombat(player);
         return landed;
     }
-    static Mob aimed(ServerPlayer player,double reach) {
+    static LivingEntity aimed(ServerPlayer player,double reach) {
         Vec3 eye=player.getEyePosition();
         Vec3 end=eye.add(player.getLookAngle().scale(reach));
         BlockHitResult block=player.serverLevel().clip(new ClipContext(eye,end,
                 ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,player));
         double blocked=block.getType()==HitResult.Type.BLOCK
                 ? Math.sqrt(block.getLocation().distanceToSqr(eye)) : reach;
-        Mob best=null;
+        LivingEntity best=null;
         double bestScore=Double.POSITIVE_INFINITY;
-        for (Mob candidate:player.serverLevel().getEntitiesOfClass(Mob.class,
-                player.getBoundingBox().inflate(reach),e->enemy(player,e))) {
+        for (LivingEntity candidate:player.serverLevel().getEntitiesOfClass(LivingEntity.class,
+                player.getBoundingBox().inflate(reach),e->combatTarget(player,e))) {
             Vec3 relative=candidate.getEyePosition().subtract(eye);
             double distance=relative.length();
             if (distance<.01 || distance>reach || distance>blocked+.8) continue;
@@ -203,12 +206,12 @@ public final class PactCombatService {
         }
         return best;
     }
-    static List<Mob> cone(ServerPlayer player,double reach,double cosine,int maximum) {
-        List<Mob> out=new ArrayList<>();
+    static List<LivingEntity> cone(ServerPlayer player,double reach,double cosine,int maximum) {
+        List<LivingEntity> out=new ArrayList<>();
         Vec3 eye=player.getEyePosition();
         Vec3 look=player.getLookAngle();
-        for (Mob mob:player.serverLevel().getEntitiesOfClass(Mob.class,
-                player.getBoundingBox().inflate(reach), e->enemy(player,e))) {
+        for (LivingEntity mob:player.serverLevel().getEntitiesOfClass(LivingEntity.class,
+                player.getBoundingBox().inflate(reach), e->combatTarget(player,e))) {
             Vec3 toward=mob.getEyePosition().subtract(eye);
             double length=toward.length();
             if (length<=reach && length>.1 && toward.normalize().dot(look)>=cosine
@@ -218,7 +221,8 @@ public final class PactCombatService {
         if (out.size()>maximum) return out.subList(0,maximum);
         return out;
     }
-    static boolean impact(ServerPlayer player,Mob mob,PactCatalog.Patron patron,double damage) {
+    static boolean impact(ServerPlayer player,LivingEntity mob,PactCatalog.Patron patron,double damage) {
+        if(!combatTarget(player,mob))return false;
         boolean landed=mob.hurt(player.damageSources().source(DamageTypes.MAGIC,player),
                 power(player,patron,damage));
         if (landed) CombatTracker.markOwnedCombat(player);
@@ -230,7 +234,7 @@ public final class PactCombatService {
         long now=owner.getServer().getTickCount();
         switch(id) {
             case "mark" -> {
-                Mob target=aimed(owner,16);
+                LivingEntity target=aimed(owner,16);
                 if (target==null) return noTarget(owner);
                 if (activeImpact(owner,target,patron,7))
                     state.marks.put(target.getUUID(),now+160+depth(owner,"isael")*30L);
@@ -255,7 +259,7 @@ public final class PactCombatService {
                 return true;
             }
             case "ashen_strike" -> {
-                Mob target=aimed(owner,4);
+                LivingEntity target=aimed(owner,4);
                 if (target==null) return noTarget(owner);
                 float cost=Math.max(2F,owner.getMaxHealth()*.03F);
                 if (owner.getHealth() <= cost+1F) {
@@ -266,15 +270,15 @@ public final class PactCombatService {
                 if (landed) PactDeepeningService.record(owner,"velkan","ashen_strike_landed",target);
                 int level=depth(owner,"velkan");
                 int splash=level==2?4:3;
-                for (Mob other:owner.serverLevel().getEntitiesOfClass(Mob.class,
-                        target.getBoundingBox().inflate(splash),m->m!=target&&enemy(owner,m))) {
+                for (LivingEntity other:owner.serverLevel().getEntitiesOfClass(LivingEntity.class,
+                        target.getBoundingBox().inflate(splash),m->m!=target&&combatTarget(owner,m))) {
                     if (other.distanceToSqr(target)<=splash*splash)
                         activeImpact(owner,other,patron,5+level);
                 }
                 return true;
             }
             case "giants_fist" -> {
-                Mob target=aimed(owner,3.5);
+                LivingEntity target=aimed(owner,3.5);
                 if (target==null) return noTarget(owner);
                 if (activeImpact(owner,target,patron,10)) {
                     target.knockback(.7+.1*depth(owner,"urgen"),
@@ -284,12 +288,12 @@ public final class PactCombatService {
                 return true;
             }
             case "ground_shatter" -> {
-                List<Mob> targets=cone(owner,6,.58,5);
+                List<LivingEntity> targets=cone(owner,6,.58,5);
                 if (targets.isEmpty()) return noTarget(owner);
                 int level=depth(owner,"urgen");
                 double bonus=level==2 && state.urgenComboUntil>now ? 4 : 0;
-                Mob firstHit=null;
-                for (Mob target:targets)
+                LivingEntity firstHit=null;
+                for (LivingEntity target:targets)
                     if (activeImpact(owner,target,patron,9+bonus)) {
                         if(firstHit==null)firstHit=target;
                         target.knockback(.4,owner.getX()-target.getX(),owner.getZ()-target.getZ());
@@ -325,7 +329,7 @@ public final class PactCombatService {
                 tell(owner,"message.anomalousclasses.pact.no_space");return false;
             }
             case "starlight" -> {
-                Mob target=aimed(owner,15);
+                LivingEntity target=aimed(owner,15);
                 if (target==null) return noTarget(owner);
                 boolean chained=state.starredUntil>now;
                 double bonus=chained ? 1.25+.1*depth(owner,"ridna"):1.0;
@@ -474,7 +478,7 @@ public final class PactCombatService {
         }
         if (owned(owner,"velkan")) {
             if (once(state,target.getUUID(),now,80))
-                state.burning.put(target.getUUID(),new TimedHit((Mob)target,now+40));
+                state.burning.put(target.getUUID(),new TimedHit(target,now+40));
             state.emberUntil=now+120;
             if (now-state.lastEmberHeal>100 && owner.getHealth()<owner.getMaxHealth()) {
                 owner.heal(1.0F);state.lastEmberHeal=now;

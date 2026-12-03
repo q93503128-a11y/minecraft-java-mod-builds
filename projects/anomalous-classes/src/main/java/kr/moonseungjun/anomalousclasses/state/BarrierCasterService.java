@@ -299,6 +299,10 @@ public final class BarrierCasterService {
         cooldown(player, AMPLIFY_ABILITY, BarrierRules.AMPLIFY_COOLDOWN, null, null);
         say(player, "message.anomalousclasses.barrier.amplified", applied);
     }
+    public static boolean cancelOwned(ServerPlayer player,UUID id){
+        if(!current(player)||id==null)return false;
+        return live(player).barriers.removeIf(b->b.id.equals(id)&&b.owner.equals(player.getUUID())&&b.active(tick(player.getServer())));
+    }
     private static void cancelNearest(ServerPlayer player) {
         Runtime runtime = live(player);
         Vec3 point = aim(player, 16.0);
@@ -320,6 +324,7 @@ public final class BarrierCasterService {
     }
 
     private static boolean validEnemy(ServerPlayer player, LivingEntity entity) {
+        if(entity instanceof ServerPlayer)return ClassCombatAuthority.canAttackPlayer(player,entity);
         return entity instanceof Enemy && !(entity instanceof PuppetEntity)
                 && MentalDominatorService.isValidCombatTarget(player, entity)
                 && ParasiteSavedData.get(player.getServer()).ownerOf(entity.getUUID()) == null;
@@ -355,7 +360,7 @@ public final class BarrierCasterService {
         while (b.nextCompressionStage < BarrierRules.COMPRESSION_TICKS.length
                 && now - b.started >= BarrierRules.COMPRESSION_TICKS[b.nextCompressionStage]) {
             int stage = b.nextCompressionStage++;
-            for (Mob target : b.world.getEntitiesOfClass(Mob.class, b.bounds().inflate(.5),
+            for (LivingEntity target : b.world.getEntitiesOfClass(LivingEntity.class, b.bounds().inflate(.5),
                     mob -> validEnemy(owner, mob)
                             && BarrierRules.overlaps(mob.getBoundingBox(), b.base, b.size.radius))) {
                 if (now - runtime.lastCompressionHit.getOrDefault(target.getUUID(), -10_000L) < 12L) continue;
@@ -374,7 +379,7 @@ public final class BarrierCasterService {
         }
     }
     private static void isolate(Boundary b, ServerPlayer owner, long now) {
-        for (Mob mob : b.world.getEntitiesOfClass(Mob.class, b.bounds().inflate(2.0),
+        for (LivingEntity mob : b.world.getEntitiesOfClass(LivingEntity.class, b.bounds().inflate(2.0),
                 target -> validEnemy(owner, target))) {
             Vec3 from = new Vec3(mob.xo, mob.yo, mob.zo);
             Vec3 to = mob.position();
@@ -383,9 +388,10 @@ public final class BarrierCasterService {
             boolean boss = mob.getMaxHealth() >= 80.0F;
             b.integrity -= (boss ? 26.0 : 4.0) / (b.amplified(now) ? 1.35 : 1.0);
             RpgExperienceService.awardFirst(owner, "barrier_isolation_crossing", 500L);
-            if (!boss && b.integrity > 0 && validLocation(b.world, from)) {
+            if (!boss && b.integrity > 0 && validLocation(b.world, from)
+                && b.world.noCollision(mob,mob.getBoundingBox().move(from.subtract(to)))) {
                 mob.teleportTo(from.x, from.y, from.z);
-                mob.getNavigation().stop();
+                if(mob instanceof Mob creature)creature.getNavigation().stop();
             }
             if (b.integrity <= 0.0) break;
         }

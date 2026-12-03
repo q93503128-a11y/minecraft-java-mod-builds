@@ -35,7 +35,10 @@ public final class ClassSelectionClient {
     }
 
     public static void receive(ClassManagementStatePayload state) {
-        Minecraft.getInstance().setScreen(new ClassManagementScreen(state.profile(),state.snapshot()));
+        Minecraft minecraft=Minecraft.getInstance();
+        if(minecraft.screen instanceof ClassManagementScreen screen && screen.matches(state.profile()))screen.apply(state.profile(),state.snapshot());
+        else if(minecraft.screen==null||minecraft.screen instanceof ProfileScreen||minecraft.screen instanceof ClassManagementScreen)
+            minecraft.setScreen(new ClassManagementScreen(state.profile(),state.snapshot()));
     }
 
     public static void receive(ClassFocusStatePayload state) {

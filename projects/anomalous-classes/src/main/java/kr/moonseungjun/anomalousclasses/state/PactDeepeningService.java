@@ -72,7 +72,7 @@ public final class PactDeepeningService {
      * A target can provide evidence at most once per 60s, and the same caster
      * can progress at most once per 8s, to reject simple click spam.
      */
-    public static void record(ServerPlayer caster, String patron, String event, Mob hostile) {
+    public static void record(ServerPlayer caster, String patron, String event, net.minecraft.world.entity.LivingEntity hostile) {
         if (caster.getServer() == null || !PactService.isPact(caster)
                 || hostile == null || !(hostile instanceof Enemy)
                 || hostile.level()!=caster.level() || hostile instanceof PuppetEntity

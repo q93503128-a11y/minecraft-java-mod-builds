@@ -447,6 +447,14 @@ public final class PuppetService {
         return true;
     }
 
+    public static boolean recallFromManagement(ServerPlayer player,UUID id,int expectedRevision){
+        if(id==null||!isPuppeteer(player))return false;
+        var e=PuppetRegistrySavedData.get(player.getServer()).find(id).orElse(null);
+        if(e==null||e.revision()!=expectedRevision||!e.blueprint().ownerId().equals(player.getUUID())
+            ||e.location()!=PuppetRegistrySavedData.Location.DEPLOYED)return false;
+        PuppetEntity puppet=loadedPuppet(player,id);
+        return puppet!=null&&puppet.level()==player.level()&&puppet.revision()==expectedRevision&&recall(player,puppet);
+    }
     public static boolean recall(ServerPlayer player, PuppetEntity entity) {
         if (!isPuppeteer(player) || entity.puppetOwner() == null ||
                 !entity.puppetOwner().equals(player.getUUID()) || !entity.isAlive()

@@ -167,7 +167,7 @@ public final class ParasiteService {
 
     public static boolean prepareClassChange(ServerPlayer player, ClassId previous) {
         if (previous != ClassId.PARASITE_MORPHER) return true;
-        end(player, false);
+        if (!tryVoluntaryExit(player)) return false;
         CHANNELS.remove(player.getUUID());
         MOTIONS.remove(player.getUUID());
         ParasiteTraitService.reset(player);
@@ -507,8 +507,7 @@ public final class ParasiteService {
         if (ch.exit) {
             if (CombatTracker.isLocked(player)) { CHANNELS.remove(player.getUUID()); return; }
             if (++ch.ticks >= 30) {
-                end(player, false);
-                applyHumanStats(player);
+                tryVoluntaryExit(player);
                 CHANNELS.remove(player.getUUID());
             }
             return;
@@ -784,6 +783,48 @@ public final class ParasiteService {
         if (host.isAlive()) host.setHealth(Math.max(.5F, host.getMaxHealth() * ratio));
         if (host.getPersistentData().contains(MARK)) host.setNoAi(mark.getBoolean("originalNoAi"));
         host.getPersistentData().remove(MARK);
+    }
+    /** Deliberate exit is preflighted without loading chunks or changing the host claim. */
+    public static boolean tryVoluntaryExit(ServerPlayer owner) {
+        if(!current(owner)||CombatTracker.isLocked(owner))return false;
+        var state=ParasiteSavedData.get(owner.getServer()).player(owner.getUUID());
+        if(state.host()==null){end(owner,false);return true;}
+        Mob host=loadedSavedHost(owner,state.host());
+        if(host==null||host.level()!=owner.level()||!ownsHost(owner,host)){
+            message(owner,"message.anomalousclasses.parasite.no_safe_exit");return false;
+        }
+        Vec3 destination=null;
+        int radius=Math.min(6,Math.max(3,(int)Math.ceil(host.getBbWidth()/2)+3));
+        int ox=host.blockPosition().getX(),oy=host.blockPosition().getY(),oz=host.blockPosition().getZ();
+        outer:for(int ring=1;ring<=radius;ring++){
+            for(int dy:new int[]{0,1,-1,2,-2})for(int dx=-ring;dx<=ring;dx++)for(int dz=-ring;dz<=ring;dz++){
+                if(Math.max(Math.abs(dx),Math.abs(dz))!=ring)continue;
+                Vec3 at=new Vec3(ox+dx+.5,oy+dy,oz+dz+.5);
+                if(safeExit(owner,host,at)){destination=at;break outer;}
+            }
+        }
+        if(destination==null){message(owner,"message.anomalousclasses.parasite.no_safe_exit");return false;}
+        end(owner,false);
+        owner.teleportTo(destination.x,destination.y,destination.z);
+        owner.fallDistance=0;
+        return true;
+    }
+    private static boolean safeExit(ServerPlayer owner,Mob host,Vec3 at){
+        ServerLevel level=owner.serverLevel();
+        var feet=net.minecraft.core.BlockPos.containing(at);var floor=feet.below();var top=feet.above();
+        if(feet.getY()<=level.getMinBuildHeight()||top.getY()>=level.getMaxBuildHeight()
+            ||!level.hasChunkAt(feet)||!level.hasChunkAt(floor)||!level.hasChunkAt(top))return false;
+        AABB box=new AABB(at.x-.3,at.y,at.z-.3,at.x+.3,at.y+1.8,at.z+.3);
+        if(!level.getWorldBorder().isWithinBounds(box)||box.intersects(host.getBoundingBox())
+            ||!level.noCollision(owner,box)||!level.getBlockState(floor).isFaceSturdy(level,floor,net.minecraft.core.Direction.UP))return false;
+        for(var pos:new net.minecraft.core.BlockPos[]{feet,top,floor}){
+            if(!level.getFluidState(pos).isEmpty())return false;
+            var b=level.getBlockState(pos);
+            if(b.is(Blocks.FIRE)||b.is(Blocks.SOUL_FIRE)||b.is(Blocks.CACTUS)||b.is(Blocks.MAGMA_BLOCK)
+                ||b.is(Blocks.CAMPFIRE)||b.is(Blocks.SOUL_CAMPFIRE)||b.is(Blocks.POWDER_SNOW)
+                ||b.is(Blocks.SWEET_BERRY_BUSH)||b.is(Blocks.WITHER_ROSE)||b.is(Blocks.POINTED_DRIPSTONE))return false;
+        }
+        return true;
     }
     private static void end(ServerPlayer owner, boolean death) {
         if (owner == null || owner.getServer() == null) return;

@@ -41,6 +41,13 @@ public final class ClassCombatAuthority {
         return blockedOwners(server.isPvpAllowed(),a.id().equals(b.id()),
           pa!=null&&pb!=null&&(pa.isAlliedTo(pb)||pb.isAlliedTo(pa)),pa!=null&&pb!=null);
     }
+    /** Explicit hostile player targeting, never possession or automatic neutral-player hunting. */
+    public static boolean canAttackPlayer(ServerPlayer owner,Entity entity){
+        if(!(entity instanceof ServerPlayer target)||owner==null||owner.getServer()==null)return false;
+        return target!=owner&&owner.isAlive()&&target.isAlive()&&!target.isSpectator()&&!target.isCreative()
+            &&owner.level()==target.level()&&owner.getServer().isPvpAllowed()
+            &&!owner.isAlliedTo(target)&&!target.isAlliedTo(owner)&&owner.canHarmPlayer(target);
+    }
     public static boolean allied(ServerPlayer owner,Entity target){
         if(owner==null||owner.getServer()==null||target==null)return true;
         if(target==owner||owner.isAlliedTo(target))return true;
@@ -56,5 +63,12 @@ public final class ClassCombatAuthority {
         Entity actor=event.getSource().getEntity();
         if(actor==null)actor=event.getSource().getDirectEntity();
         if(blocks(server,actor,victim))event.setCanceled(true);
+        // Mod-controlled melee must respect the owner's explicit player-damage permission.
+        if(actor!=null && victim instanceof ServerPlayer target){
+            var record=MentalDominatorSavedData.get(server).controlled(actor.getUUID());
+            if(record!=null && record.linkState()==MentalDominatorSavedData.LinkState.ACTIVE
+                && (!record.allowPlayerDamage() || !canAttackPlayer(server.getPlayerList().getPlayer(record.ownerId()),target)))
+                event.setCanceled(true);
+        }
     }
 }

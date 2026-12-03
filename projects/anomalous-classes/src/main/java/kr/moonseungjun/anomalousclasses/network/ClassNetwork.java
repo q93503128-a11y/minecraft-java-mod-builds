@@ -63,7 +63,7 @@ public final class ClassNetwork {
     }
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("3");
+        PayloadRegistrar registrar = event.registrar("4");
         registrar.playToServer(RequestClassMenuPayload.TYPE, RequestClassMenuPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
                     if (context.player() instanceof ServerPlayer player) ClassSelectionService.openMenu(player);
@@ -83,6 +83,11 @@ public final class ClassNetwork {
         registrar.playToServer(RequestClassManagementPayload.TYPE, RequestClassManagementPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
                     if (context.player() instanceof ServerPlayer player) ProfileService.openManagement(player);
+                }));
+        registrar.playToServer(kr.moonseungjun.anomalousclasses.network.payload.ClassManagementActionPayload.TYPE,
+                kr.moonseungjun.anomalousclasses.network.payload.ClassManagementActionPayload.STREAM_CODEC,
+                (payload,context)->context.enqueueWork(()->{
+                    if(context.player() instanceof ServerPlayer player)ProfileService.managementAction(player,payload);
                 }));
         registrar.playToServer(RequestSkillTreePayload.TYPE, RequestSkillTreePayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
