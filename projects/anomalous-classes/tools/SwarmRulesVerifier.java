@@ -20,7 +20,21 @@ public final class SwarmRulesVerifier {
         require(SwarmRules.maximum(25) == 48, "level 25");
         require(SwarmRules.maximum(100) == 80, "level 100");
         require(SwarmRules.maximum(500) == 128, "level 500");
-        require(SwarmRules.maximum(100000) == 128, "bounded entity budget");
+        require(SwarmRules.maximum(300) == 112, "level 300 trial anchor");
+        require(SwarmRules.maximum(1000) > 128 && SwarmRules.maximum(100000) > SwarmRules.maximum(1000),
+                "logical population continues after 500, not a physical entity count");
+        require(close(SwarmRules.fullAttackBaseDps(1),5)
+                && close(SwarmRules.fullAttackBaseDps(25),10)
+                && close(SwarmRules.fullAttackBaseDps(100),22)
+                && close(SwarmRules.fullAttackBaseDps(300),44)
+                && close(SwarmRules.fullAttackBaseDps(500),62)
+                && close(SwarmRules.fullAttackBaseDps(1000),107), "documented power curve");
+        require(close(SwarmRules.nominalAttackDps(0,300),0)
+                && close(SwarmRules.nominalAttackDps(28,300),22)
+                && close(SwarmRules.nominalAttackDps(112,300),44)
+                && close(SwarmRules.nominalAttackDps(1000,300),44), "allocated attack count only");
+        require(SwarmRules.unitDurability(2000)>SwarmRules.unitDurability(1000),
+                "quality growth continues after former cap");
         require(SwarmFlightRules.requiredLift(1) == 0, "no low-level flight");
         require(SwarmFlightRules.requiredLift(25) == 24, "level 25");
         require(SwarmFlightRules.requiredLift(100) == 30, "level 100");

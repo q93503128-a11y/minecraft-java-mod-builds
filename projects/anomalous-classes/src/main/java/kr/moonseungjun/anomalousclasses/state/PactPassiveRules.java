@@ -17,6 +17,11 @@ public final class PactPassiveRules {
         return clampRank(ranks);
     }
     private static int clampRank(int rank) { return Math.max(0, Math.min(30, rank)); }
+    /** Existing PactPower(L) dry-run baseline; only damage and flat shield capacity. */
+    public static double levelPower(int level) {
+        double l = Math.max(1, level);
+        return 1.0 + .005 * (l - 1) + .020 * (Math.sqrt(l) - 1);
+    }
     public static double healthFactor(int rank) { return 1 + .0045 * clampRank(rank); }
     public static double attackFactor(int rank) { return 1 + .005 * clampRank(rank); }
     public static double resistanceFactor(int rank) { return 1 - .0025 * clampRank(rank); }

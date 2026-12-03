@@ -7,6 +7,15 @@ public final class PactPassiveRulesVerifier {
     }
     public static void main(String[] args) {
         same(1,PactPassiveRules.healthFactor(0));
+        same(1,PactPassiveRules.levelPower(1));
+        same(1.2,PactPassiveRules.levelPower(25));
+        same(1.675,PactPassiveRules.levelPower(100));
+        same(1+.005*299+.020*(Math.sqrt(300)-1),PactPassiveRules.levelPower(300));
+        same(7*(1+.005*299+.020*(Math.sqrt(300)-1)),
+                7*PactPassiveRules.levelPower(300));
+        same(3.5,PactPassiveRules.wardReduction(10,.35,10*PactPassiveRules.levelPower(300)));
+        same(10*PactPassiveRules.levelPower(300),
+                PactPassiveRules.wardReduction(1000,.35,10*PactPassiveRules.levelPower(300)));
         same(1.135,PactPassiveRules.healthFactor(30));
         same(1.15,PactPassiveRules.attackFactor(30));
         same(.925,PactPassiveRules.resistanceFactor(30));

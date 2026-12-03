@@ -142,14 +142,24 @@ public final class ParasiteRules {
         return item != null && item.classId() == ClassId.PARASITE_MORPHER
                 ? FOCUS[Math.max(0, Math.min(4, item.tier().index()))] : 0;
     }
+    // Existing COMBAT_POWER_CALCULATION trial curve, not final balance.
+    public static double hostLevelHealth(int level) {
+        return 1.0 + .0012 * (Math.max(1, level) - 1.0);
+    }
+    public static double hostLevelDamage(int level) {
+        return 1.0 + .0020 * (Math.max(1, level) - 1.0);
+    }
+    private static int level(PlayerClassProfile profile) {
+        return profile == null ? 1 : profile.progress(ClassId.PARASITE_MORPHER).level();
+    }
     public static double healthMultiplier(long bd, int mastery, PlayerClassProfile profile) {
-        return bounded(1 + 0.05 * Math.sqrt(Math.max(0, bd) / 100.0))
+        return hostLevelHealth(level(profile)) * bounded(1 + 0.05 * Math.sqrt(Math.max(0, bd) / 100.0))
                 * (1 + Math.min(100, Math.max(0, mastery)) * 0.0005)
                 * (1 + rank(profile, "tissue_reinforcement") * 0.0035)
                 * (1 + focus(profile));
     }
     public static double damageMultiplier(long bd, int mastery, PlayerClassProfile profile) {
-        return bounded(1 + 0.06 * Math.sqrt(Math.max(0, bd) / 100.0))
+        return hostLevelDamage(level(profile)) * bounded(1 + 0.06 * Math.sqrt(Math.max(0, bd) / 100.0))
                 * (1 + Math.min(100, Math.max(0, mastery)) * 0.0005)
                 * (1 + rank(profile, "attack_adaptation") * 0.0035)
                 * (1 + focus(profile));
@@ -230,7 +240,8 @@ public final class ParasiteRules {
         return Math.min(3, rank(profile, "survival_transfer") / 10);
     }
     public static float humanMaximum(PlayerClassProfile profile) {
-        return 8.0F + 0.08F * rank(profile, "human_mimicry");
+        return 8.0F + (float)Math.min(500.0, .04 * (level(profile) - 1.0))
+                + 0.08F * rank(profile, "human_mimicry");
     }
     private static double bounded(double value) {
         return Math.min(100.0, Math.max(1.0, Double.isFinite(value) ? value : 1.0));

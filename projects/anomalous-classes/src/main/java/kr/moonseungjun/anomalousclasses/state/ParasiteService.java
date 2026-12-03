@@ -733,6 +733,14 @@ public final class ParasiteService {
         return loaded instanceof Mob mob ? mob : null;
     }
 
+    /** Recompute once from saved class progress, preserving current health fraction. */
+    public static void refreshGrowth(ServerPlayer player) {
+        if (!current(player)) return;
+        applyHumanStats(player);
+        Mob host = activeHost(player);
+        if (host != null) applyHostStats(player, host);
+    }
+
     private static void applyHostStats(ServerPlayer owner, Mob host) {
         if (!ownsHost(owner,host)) return;
         var data = ParasiteSavedData.get(owner.getServer()).player(owner.getUUID());

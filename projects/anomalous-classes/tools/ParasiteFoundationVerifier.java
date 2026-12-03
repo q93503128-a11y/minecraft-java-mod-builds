@@ -265,6 +265,20 @@ public final class ParasiteFoundationVerifier {
         profile.equipFocus(new ClassFocus(ClassId.PARASITE_MORPHER, FocusTier.values()[4]));
         check(ParasiteRules.focus(profile) == .40, "final focus +40%");
         check(ParasiteRules.healthMultiplier(0, 0, profile) == 1.40, "only single focus tier");
+        PlayerClassProfile high = new PlayerClassProfile();
+        high.select(ClassId.PARASITE_MORPHER);
+        high.updateProgress(ClassId.PARASITE_MORPHER, high.progress(ClassId.PARASITE_MORPHER)
+                .withLevelAndExperience(300, 0L, 0));
+        check(Math.abs(ParasiteRules.healthMultiplier(0, 0, high)-1.3588)<1e-6
+                && Math.abs(ParasiteRules.damageMultiplier(0, 0, high)-1.598)<1e-6,
+                "level grows host apart from BD and mastery");
+        check(Math.abs(ParasiteRules.humanMaximum(high)-19.96)<1e-5,
+                "human form has slower base growth");
+        high.equipFocus(new ClassFocus(ClassId.PARASITE_MORPHER, FocusTier.INCOMPREHENSIBLE));
+        check(Math.abs(ParasiteRules.healthMultiplier(0, 0, high)-1.3588*1.4)<1e-6
+                && Math.abs(ParasiteRules.damageMultiplier(0, 0, high)-1.598*1.4)<1e-6
+                && Math.abs(ParasiteRules.humanMaximum(high)-19.96)<1e-5,
+                "focus once on host only");
 
         UUID owner = UUID.randomUUID(), other = UUID.randomUUID(), first = UUID.randomUUID(), second = UUID.randomUUID();
         ParasiteSavedData data = new ParasiteSavedData();

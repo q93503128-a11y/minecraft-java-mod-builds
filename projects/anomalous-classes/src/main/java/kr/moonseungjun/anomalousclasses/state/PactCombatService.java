@@ -126,13 +126,21 @@ public final class PactCombatService {
     static float power(ServerPlayer player, PactCatalog.Patron patron, double damage) {
         var data=PactSavedData.get(player.getServer()).player(player.getUUID());
         PactSavedData.Bond bond=data.bond(patron.id());
-        if (bond==null) return 0;
-        var profile=ClassProfileSavedData.get(player.getServer()).profile(player.getUUID());
-        return (float)Math.min(10000.0,damage * PactBlessingService.relationFactor(bond.relation())
-                * PactBlessingService.deepeningFactor(patron,bond.deepening())
-                * PactBlessingService.focusFactor(profile));
+        if (bond==null || !PactService.isPact(player)) return 0;
+        // Preserve existing patron relation/deepening on this proc path, but
+        // never inherit the active-only focus or rank multipliers.
+        return (float)Math.min(10000.0, passiveDamage(player, damage)
+                * PactBlessingService.relationFactor(bond.relation())
+                * PactBlessingService.deepeningFactor(patron,bond.deepening()));
     }
-    /** Only explicit casts use this path; automatic patron procs retain their previous power. */
+    /** Previously flat innate procs use only the new level factor, not active modifiers. */
+    static float passiveDamage(ServerPlayer player, double base) {
+        if (!PactService.isPact(player) || base <= 0 || !Double.isFinite(base)) return 0;
+        var profile = ClassProfileSavedData.get(player.getServer()).profile(player.getUUID());
+        return (float)Math.min(10000.0, base * PactPassiveRules.levelPower(
+                profile.progress(ClassId.PACT_CASTER).level()));
+    }
+    /** Only explicit casts use active focus/rank/dual effects. */
     static float activePower(ServerPlayer player, PactCatalog.Patron patron, double base) {
         var profile = ClassProfileSavedData.get(player.getServer()).profile(player.getUUID());
         var bonds = PactSavedData.get(player.getServer()).player(player.getUUID());
@@ -148,6 +156,7 @@ public final class PactCombatService {
         double relation = PactPassiveRules.relationPower(PactBlessingService.relationFactor(bond.relation()),
                 PactPassiveRules.rank(profile, "relationship_resonance"));
         return (float)Math.min(10000.0, base * relation
+                * PactPassiveRules.levelPower(profile.progress(ClassId.PACT_CASTER).level())
                 * PactBlessingService.deepeningFactor(patron, bond.deepening())
                 * PactBlessingService.focusFactor(profile)
                 * PactPassiveRules.directFactor(PactPassiveRules.rank(profile, "power_condensation"))
@@ -445,9 +454,9 @@ public final class PactCombatService {
         LivingEntity target=event.getEntity();
         if (owned(owner,"isael")) {
             if (once(state,target.getUUID(),now,60)) {
-                target.hurt(owner.damageSources().source(DamageTypes.MAGIC,owner),2);
+                target.hurt(owner.damageSources().source(DamageTypes.MAGIC,owner),passiveDamage(owner,2));
                 if (state.lastIsaelAnswer>now) {
-                    target.hurt(owner.damageSources().source(DamageTypes.MAGIC,owner),3);
+                    target.hurt(owner.damageSources().source(DamageTypes.MAGIC,owner),passiveDamage(owner,3));
                     state.lastIsaelAnswer=0;
                 }
             }
@@ -464,7 +473,7 @@ public final class PactCombatService {
             state.urgenStrikes++;
             if (state.urgenStrikes>=3 && once(state,UUID.nameUUIDFromBytes(("urgen:"+owner.getUUID()).getBytes(java.nio.charset.StandardCharsets.UTF_8)),now,100)) {
                 state.urgenStrikes=0;
-                target.hurt(owner.damageSources().source(DamageTypes.MAGIC,owner),3);
+                target.hurt(owner.damageSources().source(DamageTypes.MAGIC,owner),passiveDamage(owner,3));
             }
         }
         if (owned(owner,"ridna")) {
@@ -472,7 +481,7 @@ public final class PactCombatService {
             if (state.lastStrikePosition==null) state.lastStrikePosition=position;
             else if (state.lastStrikePosition.distanceToSqr(position)>1) {
                 if (once(state,UUID.nameUUIDFromBytes(("ridna:"+owner.getUUID()).getBytes(java.nio.charset.StandardCharsets.UTF_8)),now,120))
-                    target.hurt(owner.damageSources().source(DamageTypes.MAGIC,owner),2);
+                    target.hurt(owner.damageSources().source(DamageTypes.MAGIC,owner),passiveDamage(owner,2));
                 state.lastStrikePosition=position;
             }
         }
@@ -516,9 +525,9 @@ public final class PactCombatService {
             state.burning.entrySet().removeIf(entry->{
                 TimedHit burn=entry.getValue();
                 if (now<burn.due()) return false;
-                if (burn.target().isAlive()&&burn.target().level()==player.level()
+                if (owned(player,"velkan") && burn.target().isAlive()&&burn.target().level()==player.level()
                         &&enemy(player,burn.target())) {
-                    burn.target().hurt(player.damageSources().source(DamageTypes.MAGIC,player),2);
+                    burn.target().hurt(player.damageSources().source(DamageTypes.MAGIC,player),passiveDamage(player,2));
                 }
                 return true;
             });

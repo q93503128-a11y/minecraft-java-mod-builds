@@ -49,6 +49,7 @@ public final class RpgExperienceService {
         saved.setDirty();
         if (next.levelsGained() > 0) {
             SkillTreeAttributeService.apply(player, active, profile.progress(active));
+            if (active == ClassId.PARASITE_MORPHER) ParasiteService.refreshGrowth(player);
             player.displayClientMessage(Component.translatable("message.anomalousclasses.rpg.level_up",
                     next.level(), next.levelsGained() * RpgXpCurve.SKILL_POINTS_PER_LEVEL), true);
         }

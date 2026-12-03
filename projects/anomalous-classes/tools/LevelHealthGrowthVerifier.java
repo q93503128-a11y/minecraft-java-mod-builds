@@ -10,8 +10,11 @@ public final class LevelHealthGrowthVerifier {
         check(11.88, LevelHealthGrowth.bonus(ClassId.MENTAL_DOMINATOR, 100));
         check(5.94, LevelHealthGrowth.bonus(ClassId.PUPPETEER, 100));
         check(0.0, LevelHealthGrowth.bonus(ClassId.PARASITE_MORPHER, 100));
-        check(0.0, LevelHealthGrowth.bonus(ClassId.PACT_CASTER, 100));
-        check(0.0, LevelHealthGrowth.bonus(ClassId.SWARM_CASTER, 100));
+        check(7.92, LevelHealthGrowth.bonus(ClassId.PACT_CASTER, 100));
+        check(9.90, LevelHealthGrowth.bonus(ClassId.SWARM_CASTER, 100));
+        check(23.92, LevelHealthGrowth.bonus(ClassId.PACT_CASTER, 300));
+        check(29.90, LevelHealthGrowth.bonus(ClassId.SWARM_CASTER, 300));
+        check(0, LevelHealthGrowth.bonus(ClassId.PACT_CASTER, 1));
         System.out.println("Class-specific level HP growth and double-application guard: PASS");
     }
 }

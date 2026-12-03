@@ -408,9 +408,9 @@ public final class SwarmCasterService {
             int interval = followup ? 10 : 20;
             if (node.distanceToSqr(threat) < 2.25 && node.getSensing().hasLineOfSight(threat)
                     && node.tickCount % interval == 0) {
-                float damage = (float) (Math.min(12.0,
-                        .8 + Math.sqrt(count) * .65 + level * .03)
-                        * growth.normalAttackFactor());
+                // One proxy strike, once per existing interval. No multiplication by N again.
+                float damage = (float)Math.min(4000.0,
+                        SwarmRules.nominalAttackDps(count, level) * growth.normalAttackFactor());
                 threat.hurt(node.damageSources().mobAttack(node), damage);
             }
         } else {
