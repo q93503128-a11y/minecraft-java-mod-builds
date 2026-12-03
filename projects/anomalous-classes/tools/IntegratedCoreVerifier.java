@@ -109,6 +109,69 @@ public final class IntegratedCoreVerifier {
                 check(ClassManagementActionPayload.STREAM_CODEC.decode(buf).equals(action)&&buf.readableBytes()==0,"request codec "+id);
             }finally{buf.release();}
         }
+        verifyStress();
         System.out.println("PASS: six-class independent growth, ownership and cooldown SavedData, 16 relationship cases, placed XP blocks and six management codecs");
     }
+    // Deterministic, production-math stress rather than a separate simulation.
+    private static void verifyStress() throws Exception{
+        Random random=new Random(20261203);
+        long sum=0;int oldN=0;double oldDps=0;
+        for(int level=1;level<=100000;level++){
+            long required=RpgXpCurve.required(level);
+            check(required>0&&required>=RpgXpCurve.required(Math.max(1,level-1)),"monotonic XP "+level);
+            sum+=required;
+            int n=SwarmRules.maximum(level);double dps=SwarmRules.fullAttackBaseDps(level);
+            check(n>=oldN&&dps>=oldDps&&Double.isFinite(dps),"monotonic swarm "+level);
+            oldN=n;oldDps=dps;
+            int lift=random.nextInt(n+1),regroup=random.nextInt(n-lift+1),pct=random.nextInt(101);
+            var split=SwarmRules.distribute(n,lift,regroup,pct);
+            check(split.total()==n&&split.attack()>=0&&split.guard()>=0,"N split "+level);
+            check(ParasiteRules.hostLevelHealth(level)>=1&&ParasiteRules.hostLevelDamage(level)>=1
+                &&Double.isFinite(BarrierRules.power(level))&&Double.isFinite(PactPassiveRules.levelPower(level)),"level finite "+level);
+        }
+        check(RpgXpCurve.cumulativeTo(301)==718264&&RpgXpCurve.cumulativeTo(100001)==sum,"cumulative XP");
+        UUID owner=new UUID(0,1),helper=new UUID(0,2);
+        SwarmSavedData data=new SwarmSavedData();var state=data.player(owner);
+        check(state.saveTactic("stress",50),"stress tactic");
+        long tick=0;
+        for(int i=0;i<10000;i++){
+            tick+=10;int before=state.alive();
+            switch(random.nextInt(6)){
+                case 0 -> {state.advance(tick,112,40,2);check(state.alive()>=before&&state.alive()<=before+1,"bounded regen");}
+                case 1 -> {var role=SwarmSavedData.SwarmNodeRole.values()[random.nextInt(4)];
+                    int lost=state.applyDamage(role,random.nextFloat()*70,9.5);
+                    check(state.alive()==before-lost&&lost>=0,"damage conservation");}
+                case 2 -> {state.reserveLift(30,true,true);check(state.alive()==before,"lift conservation");}
+                case 3 -> {state.releaseLift();check(state.alive()==before,"release conservation");}
+                case 4 -> {state.applyTemporary(random.nextInt(101));check(state.alive()==before,"tactic conservation");}
+                case 5 -> {state.clearTemporary();state.pauseRegeneration();check(state.alive()==before,"pause conservation");}
+            }
+            state.verify();
+            check(state.alive()==state.attack()+state.guard()+state.lift()+state.regroup(),"role sum");
+            if(i%100==0){int count=state.alive();data=reload(data,SwarmSavedData.class);state=data.player(owner);state.verify();check(state.alive()==count,"stress save N");}
+            long reward=1+random.nextInt(1600);
+            var shares=CombatXpShares.split(reward,owner,Map.of(owner,1+random.nextDouble()*200,helper,1+random.nextDouble()*200));
+            check(shares.values().stream().mapToLong(Long::longValue).sum()==reward&&shares.values().stream().allMatch(x->x>0),"XP conservation");
+        }
+        for(ClassId job:ClassId.values()){
+            PlayerClassProfile profile=new PlayerClassProfile();profile.select(job);
+            var tree=GraphSkillTreeCatalog.tree(job);
+            Set<String> all=new HashSet<>();for(var node:tree.purchaseNodes())all.add(node.id());
+            check(GraphSkillTreeCatalog.spent(job,all)==900,"full graph "+job);
+            profile.updateProgress(job,profile.progress(job).withGraphTree(0,all,GraphSkillTreeCatalog.CURRENT_VERSION));
+            for(FocusTier tier:FocusTier.values()){
+                profile.equipFocus(new ClassFocus(job,tier));
+                switch(job){
+                    case MENTAL_DOMINATOR -> check(MentalDominatorRules.maxControlled(301,profile)==15,"mental full slot");
+                    case PUPPETEER -> check(PuppeteerRules.maxActive(301,profile)==7+tier.index()+1,"puppet full slots");
+                    case PARASITE_MORPHER -> check(ParasiteRules.focus(profile)>0,"parasite focus");
+                    case BARRIER_CASTER -> check(BarrierRules.capacity(profile)==5&&BarrierRules.focus(profile)>1,"barrier cap and focus");
+                    case PACT_CASTER -> check(PactBlessingService.focusFactor(profile)>1&&PactPassiveRules.rank(profile,"ritual_cycle")==30,"pact rank/focus");
+                    case SWARM_CASTER -> check(SwarmGrowthRules.from(profile).normalAttackFactor()>1,"swarm focus/rank");
+                }
+            }
+        }
+        System.out.println("PASS: 100000 level/allocation boundaries, 10000 deterministic swarm lifecycle and XP share cases, 100 NBT reloads, all six full graphs and 30 focus combinations");
+    }
+
 }

@@ -41,6 +41,7 @@ public final class ClassSelectionService {
     }
 
     public static void select(ServerPlayer player, SelectClassPayload request) {
+        if(player.getServer()==null||!player.isAlive()||player.isSpectator())return;
         ClassProfileSavedData savedData = ClassProfileSavedData.get(player.getServer());
         PlayerClassProfile profile = savedData.profile(player.getUUID());
         if (!migrate(player, savedData, profile)) {

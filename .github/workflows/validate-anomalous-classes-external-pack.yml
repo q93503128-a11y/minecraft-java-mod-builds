@@ -6,6 +6,10 @@ on:
     branches: [main]
     paths:
       - 'projects/anomalous-classes/modpack/**'
+      - 'projects/anomalous-classes/src/main/java/**'
+      - 'projects/anomalous-classes/src/main/resources/**'
+      - 'projects/anomalous-classes/build.gradle'
+      - 'projects/anomalous-classes/gradle.properties'
       - '.github/workflows/validate-anomalous-classes-external-pack.yml'
 
 permissions:

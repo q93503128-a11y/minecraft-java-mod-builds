@@ -69,7 +69,19 @@ public final class ClassCombatAuthority {
         if(server==null||victim.level().isClientSide()||event.getAmount()<=0)return;
         Entity actor=event.getSource().getEntity();
         if(actor==null)actor=event.getSource().getDirectEntity();
+        if(actor instanceof Projectile projectile&&projectile.getOwner()!=null)actor=projectile.getOwner();
         if(blocks(server,actor,victim))event.setCanceled(true);
+        // A projectile from an already stored puppet or ended colony cannot keep the old class active.
+        if(actor instanceof PuppetEntity puppet){
+            var owner=onlineOwner(server,puppet);
+            var entry=PuppetRegistrySavedData.get(server).find(puppet.puppetId()).orElse(null);
+            if(owner==null||!owner.isAlive()||!PuppetService.isPuppeteer(owner)||entry==null
+                ||entry.location()!=PuppetRegistrySavedData.Location.DEPLOYED||entry.revision()!=puppet.revision())event.setCanceled(true);
+        }
+        if(actor instanceof SwarmNodeEntity swarm){
+            var owner=onlineOwner(server,swarm);
+            if(owner==null||!owner.isAlive()||ClassProfileSavedData.get(server).profile(owner.getUUID()).currentClass().orElse(null)!=ClassId.SWARM_CASTER)event.setCanceled(true);
+        }
         // Mod-controlled melee must respect the owner's explicit player-damage permission.
         if(actor!=null && victim instanceof ServerPlayer target){
             var record=MentalDominatorSavedData.get(server).controlled(actor.getUUID());

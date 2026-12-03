@@ -786,7 +786,7 @@ public final class ParasiteService {
     }
     /** Deliberate exit is preflighted without loading chunks or changing the host claim. */
     public static boolean tryVoluntaryExit(ServerPlayer owner) {
-        if(!current(owner)||CombatTracker.isLocked(owner))return false;
+        if(!current(owner)||!owner.isAlive()||owner.isSpectator()||CombatTracker.isLocked(owner))return false;
         var state=ParasiteSavedData.get(owner.getServer()).player(owner.getUUID());
         if(state.host()==null){end(owner,false);return true;}
         Mob host=loadedSavedHost(owner,state.host());
@@ -817,6 +817,14 @@ public final class ParasiteService {
         AABB box=new AABB(at.x-.3,at.y,at.z-.3,at.x+.3,at.y+1.8,at.z+.3);
         if(!level.getWorldBorder().isWithinBounds(box)||box.intersects(host.getBoundingBox())
             ||!level.noCollision(owner,box)||!level.getBlockState(floor).isFaceSturdy(level,floor,net.minecraft.core.Direction.UP))return false;
+        // Require a block-clear exit path; a valid destination behind a wall is not a valid dismount.
+        Vec3 origin=host.position().add(0,Math.min(1.4,host.getBbHeight()*.5),0);
+        Vec3 destination=at.add(0,.9,0);
+        int samples=Math.max(1,(int)Math.ceil(origin.distanceTo(destination)*2));
+        for(int i=0;i<=samples;i++)if(!level.hasChunkAt(net.minecraft.core.BlockPos.containing(origin.lerp(destination,(double)i/samples))))return false;
+        if(level.clip(new ClipContext(origin,destination,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,host)).getType()==HitResult.Type.BLOCK)return false;
+        Vec3 lowOrigin=host.position().add(0,.15,0);
+        if(level.clip(new ClipContext(lowOrigin,at.add(0,.15,0),ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,host)).getType()==HitResult.Type.BLOCK)return false;
         for(var pos:new net.minecraft.core.BlockPos[]{feet,top,floor}){
             if(!level.getFluidState(pos).isEmpty())return false;
             var b=level.getBlockState(pos);

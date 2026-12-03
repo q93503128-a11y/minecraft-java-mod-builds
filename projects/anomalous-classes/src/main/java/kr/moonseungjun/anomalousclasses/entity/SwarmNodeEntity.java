@@ -28,6 +28,11 @@ public final class SwarmNodeEntity extends PathfinderMob {
             SynchedEntityData.defineId(SwarmNodeEntity.class, EntityDataSerializers.INT);
     private UUID ownerId;
     private SwarmNodeRole role;
+    private static final class DamageCapture{float applied;}
+    private final java.util.ArrayDeque<DamageCapture> captures=new java.util.ArrayDeque<>();
+    public void recordAppliedDamage(float amount){
+        if(!captures.isEmpty()&&amount>0&&Float.isFinite(amount))captures.peek().applied+=amount;
+    }
 
     public SwarmNodeEntity(EntityType<? extends SwarmNodeEntity> type, Level level) {
         super(type, level);
@@ -84,10 +89,14 @@ public final class SwarmNodeEntity extends PathfinderMob {
     public boolean hurt(DamageSource source, float amount) {
         if (!(level() instanceof ServerLevel) || role == null || ownerId == null
                 || SwarmCasterService.friendlyHit(this, source)) return false;
-        boolean hit = super.hurt(source, amount);
-        if (hit) {
-            SwarmCasterService.onNodeHit(this, amount);
-            if (!isRemoved()) setHealth(getMaxHealth());
+        DamageCapture capture=new DamageCapture();captures.push(capture);
+        boolean hit;
+        try{hit=super.hurt(source,amount);}
+        finally{captures.pop();}
+        if(capture.applied>0){
+            SwarmCasterService.onNodeHit(this,capture.applied);
+            if(isAlive()&&!isRemoved())setHealth(getMaxHealth());
+            else if(!isRemoved())discard();
         }
         return hit;
     }

@@ -30,7 +30,7 @@ public final class SkillTreeService {
     }
 
     public static void handle(ServerPlayer player, SkillTreeActionPayload request) {
-        if (player.getServer() == null) return;
+        if (player.getServer() == null||!player.isAlive()||player.isSpectator()) return;
         ClassProfileSavedData savedData = ClassProfileSavedData.get(player.getServer());
         PlayerClassProfile profile = savedData.profile(player.getUUID());
         if (!migrate(player, savedData, profile)) {

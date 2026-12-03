@@ -357,7 +357,7 @@ public final class SwarmCasterService {
             map.remove(role);
             return;
         }
-        if (node == null || node.isRemoved() || node.level() != player.level()
+        if (node == null || node.isRemoved() || !node.isAlive() || node.level() != player.level()
                 || (role != SwarmNodeRole.LIFT && node.distanceToSqr(player) >
                     (role == SwarmNodeRole.ATTACK ? 64.0 * 64.0 : 32.0 * 32.0))) {
             if (node != null) node.discard();
@@ -583,8 +583,13 @@ public final class SwarmCasterService {
     }
 
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player)
+        if (event.getEntity() instanceof ServerPlayer player){
             SwarmFlightService.onLifecycle(player, false);
+            if(player.getServer()!=null&&isSwarm(player)){
+                var data=SwarmSavedData.get(player.getServer());
+                if(data.player(player.getUUID()).pauseRegeneration()|data.player(player.getUUID()).clearTemporary())data.changed();
+            }
+        }
         clear(event.getEntity().getUUID());
     }
 }

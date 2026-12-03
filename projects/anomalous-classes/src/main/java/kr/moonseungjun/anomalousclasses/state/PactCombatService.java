@@ -87,7 +87,7 @@ public final class PactCombatService {
     }
     public static net.minecraft.nbt.CompoundTag managementSlots(ServerPlayer player){
         var out=new net.minecraft.nbt.CompoundTag();var rows=new net.minecraft.nbt.ListTag();List<Slot> all=slots(player);
-        int page=Math.min(battle(player).page,Math.max(0,(all.size()-1)/6));
+        int page=normalizePage(battle(player),all.size());
         out.putInt("page",page);out.putInt("pages",(all.size()+5)/6);
         for(int i=0;i<all.size();i++){
             var s=all.get(i);var row=new net.minecraft.nbt.CompoundTag();row.putString("patron",s.patron().id());row.putString("ability",s.spell().id());
@@ -100,6 +100,7 @@ public final class PactCombatService {
         if (!PactService.isPact(player) || action < 0 || action > 6) return;
         Battle state = battle(player);
         List<Slot> all = slots(player);
+        normalizePage(state,all.size());
         if (action == 6) {
             if (all.size() <= 6) return;
             int pages = (all.size()+5)/6;
@@ -131,6 +132,10 @@ public final class PactCombatService {
                 spell.cooldownSeconds(), PactPassiveRules.rank(profile, "ritual_cycle"), patron.tier()));
         tell(player,"message.anomalousclasses.pact.cast",
                 Component.translatable("pact_ability.anomalousclasses."+spell.id()));
+    }
+    private static int normalizePage(Battle state,int count){
+        state.page=Math.clamp(state.page,0,Math.max(0,(count-1)/6));
+        return state.page;
     }
     private static int depth(ServerPlayer owner, String patron) {
         PactSavedData.Bond bond=PactSavedData.get(owner.getServer())

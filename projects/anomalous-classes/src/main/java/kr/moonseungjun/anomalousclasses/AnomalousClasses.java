@@ -195,6 +195,8 @@ public final class AnomalousClasses {
     }
 
     private void onLivingDamage(LivingDamageEvent.Post event) {
+        if(event.getEntity() instanceof kr.moonseungjun.anomalousclasses.entity.SwarmNodeEntity node)
+            node.recordAppliedDamage(event.getNewDamage());
         CombatTracker.onDamage(event);
         ParasiteService.onDamagePost(event);
         RpgExperienceService.onDamagePost(event);

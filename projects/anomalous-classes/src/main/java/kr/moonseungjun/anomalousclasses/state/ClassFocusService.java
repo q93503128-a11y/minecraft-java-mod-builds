@@ -36,6 +36,7 @@ public final class ClassFocusService {
     }
 
     public static void handle(ServerPlayer player, ClassFocusActionPayload payload) {
+        if(player.getServer()==null||!player.isAlive()||player.isSpectator())return;
         ClassProfileSavedData saved = ClassProfileSavedData.get(player.getServer());
         PlayerClassProfile profile = saved.profile(player.getUUID());
         ClassId active = profile.currentClass().orElse(null);
