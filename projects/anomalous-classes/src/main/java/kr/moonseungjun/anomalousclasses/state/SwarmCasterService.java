@@ -99,6 +99,7 @@ public final class SwarmCasterService {
             UUID id = player.getUUID();
             online.add(id);
             if (!player.isAlive() || !isSwarm(player)) {
+                if(NODES.containsKey(id)&&data.player(id).pauseRegeneration())data.changed();
                 clear(id);
                 continue;
             }
@@ -446,7 +447,7 @@ public final class SwarmCasterService {
             // regrouping colony still fights back against an immediate attacker.
             if (role == SwarmNodeRole.REGROUP && threat != null
                     && node.distanceToSqr(threat) < 2.25
-                    && (threat.getTarget() == player || threat.getTarget() == node)
+                    && threat instanceof Mob hostile && (hostile.getTarget() == player || hostile.getTarget() == node)
                     && node.tickCount % 30 == 0)
                 threat.hurt(node.damageSources().mobAttack(node), .65F);
         }
@@ -557,6 +558,8 @@ public final class SwarmCasterService {
     public static void prepareClassChange(ServerPlayer player, ClassId previous) {
         if (previous == ClassId.SWARM_CASTER) {
             SwarmFlightService.onLifecycle(player, true);
+            var saved=SwarmSavedData.get(player.getServer());var state=saved.player(player.getUUID());
+            if(state.pauseRegeneration()|state.clearTemporary())saved.changed();
             clear(player.getUUID());
         }
     }
@@ -566,7 +569,8 @@ public final class SwarmCasterService {
             SwarmFlightService.onLifecycle(player, true);
             if (player.getServer() != null) {
                 SwarmSavedData data = SwarmSavedData.get(player.getServer());
-                if (data.player(player.getUUID()).clearTemporary()) data.changed();
+                var state=data.player(player.getUUID());
+                if(state.clearTemporary()|state.pauseRegeneration())data.changed();
             }
         }
         clear(event.getEntity().getUUID());

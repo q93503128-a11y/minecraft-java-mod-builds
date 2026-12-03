@@ -23,6 +23,8 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.LivingEntity;
+import kr.moonseungjun.anomalousclasses.state.ClassCombatAuthority;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
@@ -199,7 +201,7 @@ public final class PuppetEntity extends PathfinderMob {
                 getNavigation().moveTo(anchor.x, anchor.y, anchor.z, 1.0);
             return;
         }
-        Monster target = selectHostile(world, owner, anchor, profile);
+        LivingEntity target = selectHostile(world, owner, anchor, profile);
         guarding = target != null && blueprint.device() == PuppetBlueprint.Device.SHIELD;
         if (target != null) {
             PuppeteerRules.Stats stats = PuppeteerRules.stats(blueprint,
@@ -288,7 +290,7 @@ public final class PuppetEntity extends PathfinderMob {
         return world.getGameTime() >= nextAttack;
     }
 
-    private boolean inReach(Monster target, double reach) {
+    private boolean inReach(LivingEntity target, double reach) {
         return distanceToSqr(target) <= reach * reach && getSensing().hasLineOfSight(target);
     }
 
@@ -306,7 +308,7 @@ public final class PuppetEntity extends PathfinderMob {
         kr.moonseungjun.anomalousclasses.state.CombatTracker.markOwnedCombat(owner);
     }
 
-    private void shootBolt(ServerLevel world, Monster target, PuppeteerRules.Stats stats,
+    private void shootBolt(ServerLevel world, LivingEntity target, PuppeteerRules.Stats stats,
                            ServerPlayer owner, double driveDamage, int adaptationRanks) {
         Arrow bolt = new Arrow(world, this, new ItemStack(Items.ARROW), ItemStack.EMPTY);
         bolt.pickup = AbstractArrow.Pickup.DISALLOWED;
@@ -328,10 +330,10 @@ public final class PuppetEntity extends PathfinderMob {
         }
     }
 
-    private Monster selectHostile(ServerLevel world, ServerPlayer owner, Vec3 anchor,
+    private LivingEntity selectHostile(ServerLevel world, ServerPlayer owner, Vec3 anchor,
                                   PlayerClassProfile profile) {
-        if (priorityTarget != null && world.getEntity(priorityTarget) instanceof Monster forced
-                && forced.isAlive() && !PuppetCombatService.allied(this, forced) && distanceToSqr(forced) <= 24 * 24
+        if (priorityTarget != null && world.getEntity(priorityTarget) instanceof LivingEntity forced
+                && (forced instanceof Monster || ClassCombatAuthority.canAttackPlayer(owner,forced)) && forced.isAlive() && !PuppetCombatService.allied(this, forced) && distanceToSqr(forced) <= 24 * 24
                 && (anchor == null || forced.distanceToSqr(anchor) <= 144))
             return forced;
         if (blueprint.device() == PuppetBlueprint.Device.SHIELD

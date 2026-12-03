@@ -129,6 +129,10 @@ public final class SwarmSavedData extends SavedData {
             return true;
         }
 
+        public boolean pauseRegeneration(){
+            if(lastRegeneration<0)return false;
+            lastRegeneration=-1L;return true;
+        }
         public boolean clearTemporary() {
             if (temporaryPercent == null) return false;
             temporaryPercent = null;

@@ -3,6 +3,7 @@ package kr.moonseungjun.anomalousclasses.state;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.phys.Vec3;
@@ -56,9 +57,11 @@ public final class PuppetService {
         Vec3 end = eye.add(ray);
         var hit = ProjectileUtil.getEntityHitResult(player, eye, end,
                 player.getBoundingBox().expandTowards(ray).inflate(1.0),
-                entity -> entity instanceof Monster monster && monster.isAlive()
-                        && !monster.isAlliedTo(player), range * range);
-        if (hit == null || !(hit.getEntity() instanceof Monster target)) return;
+                entity -> entity instanceof LivingEntity living && living.isAlive()
+                    && (living instanceof Monster && !ClassCombatAuthority.allied(player,living)
+                        && !ClassCombatAuthority.blocks(player.getServer(),player,living)
+                        || ClassCombatAuthority.canAttackPlayer(player,living)), range * range);
+        if (hit == null || !(hit.getEntity() instanceof LivingEntity target)) return;
         BlockHitResult wall = player.level().clip(new ClipContext(eye, end,
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
         if (wall.getType() != HitResult.Type.MISS

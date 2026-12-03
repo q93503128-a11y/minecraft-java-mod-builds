@@ -18,6 +18,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -36,8 +41,11 @@ public final class MentalDominatorCombatService {
         SHOCK, SUGGESTION, OVERLOAD, CONTAINMENT;
         static Spell of(int value) { return value >= 0 && value < values().length ? values()[value] : null; }
     }
-    private record Stun(Mob mob,long expires,boolean slowAfter){}
-    private record Slow(Mob mob,long expires){}
+    private record Stun(Mob mob,UUID owner,long expires,boolean slowAfter){}
+    private record Slow(Mob mob,UUID owner,long expires){}
+    private record PlayerControl(ServerPlayer target,UUID owner,long expires){}
+    private static final Map<UUID,PlayerControl> PLAYER_CONTROL=new HashMap<>();
+    private static final ResourceLocation PLAYER_SLOW=ResourceLocation.fromNamespaceAndPath(AnomalousClasses.MOD_ID,"mental_player_control");
     private static final ResourceLocation SLOW=ResourceLocation.fromNamespaceAndPath(AnomalousClasses.MOD_ID,"mental_containment_slow");
     private static final Map<UUID,Slow> SLOWS=new HashMap<>();
     private static final Map<Link,Long> CONTAINMENT_OPENINGS=new HashMap<>();
@@ -89,7 +97,8 @@ public final class MentalDominatorCombatService {
         }
 
         Mob aimed = spell == Spell.CONTAINMENT ? null : MentalDominatorService.findAimedMob(player);
-        if (spell != Spell.CONTAINMENT && (aimed == null || !aimed.isAlive())) {
+        ServerPlayer aimedPlayer=spell==Spell.SHOCK&&!linkedShock?aimedPlayer(player,aimed):null;
+        if (spell != Spell.CONTAINMENT && aimedPlayer==null && (aimed == null || !aimed.isAlive())) {
             tell(player, "message.anomalousclasses.mental.no_target");
             return;
         }
@@ -102,12 +111,13 @@ public final class MentalDominatorCombatService {
                 tell(player, "message.anomalousclasses.mental_spell.need_controlled");
                 return;
             }
-        } else if (aimed != null && !MentalDominatorService.isValidCombatTarget(player, aimed)) {
+        } else if (aimedPlayer==null && aimed != null && !MentalDominatorService.isValidCombatTarget(player, aimed)) {
             tell(player, "message.anomalousclasses.mental_spell.invalid_target");
             return;
         }
 
         List<Mob> affected = List.of();
+        List<ServerPlayer> affectedPlayers=List.of();
         if (spell == Spell.CONTAINMENT) {
             double radius = MentalDominatorConfig.value(cfg.containmentRadius)
                     + 0.12 * MentalDominatorRules.passiveRanks(profile, "containment_expansion");
@@ -115,7 +125,9 @@ public final class MentalDominatorCombatService {
                     target -> target.isAlive() && !target.isNoAi()
                             && target.distanceToSqr(player) <= radius * radius
                             && MentalDominatorService.isValidCombatTarget(player, target));
-            if (affected.isEmpty()) {
+            affectedPlayers=player.serverLevel().getEntitiesOfClass(ServerPlayer.class,player.getBoundingBox().inflate(radius),
+                target->target.distanceToSqr(player)<=radius*radius&&ClassCombatAuthority.canAttackPlayer(player,target));
+            if (affected.isEmpty()&&affectedPlayers.isEmpty()) {
                 tell(player, "message.anomalousclasses.mental_spell.no_targets");
                 return;
             }
@@ -139,12 +151,13 @@ public final class MentalDominatorCombatService {
             case SHOCK -> {
                 float damage = (float) Math.min(150.0, MentalDominatorConfig.value(cfg.shockDamage)
                         * (1.0 + 0.035 * (Math.max(1, level) - 1)));
-                boolean landed = aimed.hurt(player.damageSources().playerAttack(player), damage);
-                if (landed && aimed.isAlive()) {
-                    stun(aimed, 12);
-                    ECHOES.put(player.getUUID(), new Echo(aimed.getUUID(), now + 80));
+                LivingEntity target=aimedPlayer!=null?aimedPlayer:aimed;
+                boolean landed=target.hurt(player.damageSources().playerAttack(player),damage);
+                if(landed&&target.isAlive()){
+                    if(target instanceof Mob mob){stun(player,mob,12,false);ECHOES.put(player.getUUID(),new Echo(mob.getUUID(),now+80));}
+                    else if(target instanceof ServerPlayer opponent)controlPlayer(player,opponent,12);
                 }
-                particles(world, aimed, ParticleTypes.ENCHANTED_HIT, 22);
+                particles(world,target,ParticleTypes.ENCHANTED_HIT,22);
                 tell(player, "message.anomalousclasses.mental_spell.shock");
             }
             case SUGGESTION -> {
@@ -184,10 +197,11 @@ public final class MentalDominatorCombatService {
                             MentalDominatorConfig.value(cfg.containmentDuration)
                                     / (1.0 + Math.sqrt(threat) / 12.0)));
                     int rank=MentalDominatorRules.passiveRanks(profile,"containment_expansion");
-                    stun(mob,ticks,rank>=10);
+                    stun(player,mob,ticks,rank>=10);
                     if(rank>=20)CONTAINMENT_OPENINGS.put(new Link(player.getUUID(),mob.getUUID()),now+ticks+80);
                     particles(world, mob, ParticleTypes.PORTAL, 9);
                 }
+                for(ServerPlayer opponent:affectedPlayers)controlPlayer(player,opponent,Math.min(40,MentalDominatorConfig.value(cfg.containmentDuration)));
                 world.sendParticles(ParticleTypes.ENCHANT, player.getX(), player.getY() + 1.0,
                         player.getZ(), 60, 2.3, 0.8, 2.3, 0.1);
                 tell(player, "message.anomalousclasses.mental_spell.containment");
@@ -197,6 +211,35 @@ public final class MentalDominatorCombatService {
                 SoundSource.PLAYERS, 1.0F, spell == Spell.CONTAINMENT ? 0.65F : 1.2F);
     }
 
+    private static ServerPlayer aimedPlayer(ServerPlayer owner,Mob existing){
+        double range=MentalDominatorConfig.value(MentalDominatorConfig.VALUES.maxCaptureRange);
+        Vec3 start=owner.getEyePosition(),end=start.add(owner.getLookAngle().scale(range));
+        var block=owner.serverLevel().clip(new ClipContext(start,end,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,owner));
+        double best=block.getType()==HitResult.Type.MISS?range*range:start.distanceToSqr(block.getLocation());
+        if(existing!=null){var hit=existing.getBoundingBox().inflate(.3).clip(start,end);if(hit.isPresent())best=Math.min(best,start.distanceToSqr(hit.get()));}
+        ServerPlayer selected=null;
+        for(ServerPlayer target:owner.serverLevel().getEntitiesOfClass(ServerPlayer.class,owner.getBoundingBox().expandTowards(owner.getLookAngle().scale(range)).inflate(1),p->p!=owner&&p.isAlive()&&p.isPickable())){
+            var hit=target.getBoundingBox().inflate(.3).clip(start,end);if(hit.isEmpty())continue;
+            double distance=start.distanceToSqr(hit.get());if(distance<best){best=distance;selected=target;}
+        }
+        return ClassCombatAuthority.canAttackPlayer(owner,selected)?selected:null;
+    }
+    private static void controlPlayer(ServerPlayer owner,ServerPlayer target,int duration){
+        if(!ClassCombatAuthority.canAttackPlayer(owner,target))return;
+        var speed=target.getAttribute(Attributes.MOVEMENT_SPEED);if(speed==null)return;
+        speed.removeModifier(PLAYER_SLOW);speed.addTransientModifier(new AttributeModifier(PLAYER_SLOW,-.8,AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        PLAYER_CONTROL.put(target.getUUID(),new PlayerControl(target,owner.getUUID(),now+Math.max(1,duration)));
+        CombatTracker.markOwnedCombat(owner);CombatTracker.markOwnedCombat(target);
+    }
+    private static void clearPlayerControl(ServerPlayer target){var speed=target.getAttribute(Attributes.MOVEMENT_SPEED);if(speed!=null)speed.removeModifier(PLAYER_SLOW);}
+    static void clearOwner(ServerPlayer player){
+        UUID id=player.getUUID();
+        STUNS.entrySet().removeIf(e->{if(!e.getValue().owner().equals(id))return false;clearStun(e.getValue().mob());return true;});
+        SLOWS.entrySet().removeIf(e->{if(!e.getValue().owner().equals(id))return false;clearSlow(e.getValue().mob());return true;});
+        OVERLOADS.entrySet().removeIf(e->{if(!e.getValue().owner().equals(id))return false;clearOverload(e.getValue().mob());return true;});
+        PLAYER_CONTROL.entrySet().removeIf(e->{var c=e.getValue();if(!c.owner().equals(id)&&!e.getKey().equals(id))return false;clearPlayerControl(c.target());return true;});
+        ECHOES.remove(id);SUGGESTION_WEAKNESS.keySet().removeIf(k->k.owner().equals(id));SUGGESTION_OPENING.keySet().removeIf(k->k.owner().equals(id));CONTAINMENT_OPENINGS.keySet().removeIf(k->k.owner().equals(id));
+    }
     public static double echoMultiplier(ServerPlayer owner, Mob target, PlayerClassProfile profile) {
         Echo echo = ECHOES.get(owner.getUUID());
         if (echo == null || echo.expires() <= now || !echo.target().equals(target.getUUID())) return 1.0;
@@ -256,12 +299,13 @@ public final class MentalDominatorCombatService {
             ECHOES.clear();
             SUGGESTION_WEAKNESS.clear();
             SUGGESTION_OPENING.clear();
-            CONTAINMENT_OPENINGS.clear();SLOWS.clear();
+            CONTAINMENT_OPENINGS.clear();SLOWS.clear();PLAYER_CONTROL.clear();
             STUNS.clear();
             OVERLOADS.clear();
             activeServer = server;
         }
         now = tick;
+        PLAYER_CONTROL.entrySet().removeIf(e->{var c=e.getValue();var owner=server.getPlayerList().getPlayer(c.owner());if(c.expires()>tick&&!c.target().isRemoved()&&MentalDominatorService.isMental(owner)&&ClassCombatAuthority.canAttackPlayer(owner,c.target()))return false;clearPlayerControl(c.target());return true;});
         Iterator<Map.Entry<UUID, Stun>> stunIt = STUNS.entrySet().iterator();
         while (stunIt.hasNext()) {
             Stun status = stunIt.next().getValue();
@@ -269,7 +313,7 @@ public final class MentalDominatorCombatService {
                 clearStun(status.mob());
                 if(status.slowAfter()&&status.mob().isAlive()&&!status.mob().isRemoved()){
                     var speed=status.mob().getAttribute(Attributes.MOVEMENT_SPEED);
-                    if(speed!=null){speed.removeModifier(SLOW);speed.addTransientModifier(new AttributeModifier(SLOW,-.20,AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));SLOWS.put(status.mob().getUUID(),new Slow(status.mob(),tick+30));}
+                    if(speed!=null){speed.removeModifier(SLOW);speed.addTransientModifier(new AttributeModifier(SLOW,-.20,AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));SLOWS.put(status.mob().getUUID(),new Slow(status.mob(),status.owner(),tick+30));}
                 }
                 stunIt.remove();
             }
@@ -310,8 +354,7 @@ public final class MentalDominatorCombatService {
         if (OVERLOADS.remove(mob.getUUID()) != null) clearOverload(mob);
     }
 
-    private static void stun(Mob mob,int duration){stun(mob,duration,false);}
-    private static void stun(Mob mob,int duration,boolean slowAfter){
+    private static void stun(ServerPlayer owner,Mob mob,int duration,boolean slowAfter){
         if (mob.isNoAi() && !mob.getPersistentData().contains(STUN_TAG)) return;
         if (!mob.getPersistentData().contains(STUN_TAG)) {
             CompoundTag state = new CompoundTag();
@@ -321,7 +364,7 @@ public final class MentalDominatorCombatService {
         mob.setNoAi(true);
         mob.getNavigation().stop();
         Stun previous = STUNS.get(mob.getUUID());
-        STUNS.put(mob.getUUID(), new Stun(mob,
+        STUNS.put(mob.getUUID(), new Stun(mob,owner.getUUID(),
                 Math.max(now + duration, previous == null ? 0 : previous.expires()),slowAfter||(previous!=null&&previous.slowAfter())));
     }
 
@@ -359,7 +402,7 @@ public final class MentalDominatorCombatService {
         if (attackSpeed != null) attackSpeed.removeModifier(SPEED_BOOST);
     }
 
-    private static void particles(ServerLevel world, Mob mob, ParticleOptions type, int count) {
+    private static void particles(ServerLevel world, LivingEntity mob, ParticleOptions type, int count) {
         world.sendParticles(type, mob.getX(), mob.getY() + mob.getBbHeight() * 0.6, mob.getZ(),
                 count, mob.getBbWidth() * 0.3, mob.getBbHeight() * 0.3,
                 mob.getBbWidth() * 0.3, 0.1);

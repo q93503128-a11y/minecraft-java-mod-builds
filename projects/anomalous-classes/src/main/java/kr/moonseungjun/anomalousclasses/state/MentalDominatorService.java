@@ -498,6 +498,7 @@ public final class MentalDominatorService {
         if (entity instanceof ServerPlayer player) {
             CHANNELS.remove(player.getUUID());
             MentalCooperationService.clearOwner(player.getUUID());
+            MentalDominatorCombatService.clearOwner(player);
             suspendOwner(player);
         }
         if (entity instanceof Mob mob) {
@@ -616,6 +617,7 @@ public final class MentalDominatorService {
             stopChannel(player);
             CHANNELS.remove(player.getUUID());
             MentalCooperationService.clearOwner(player.getUUID());
+            MentalDominatorCombatService.clearOwner(player);
             suspendOwner(player);
         }
     }
@@ -629,6 +631,7 @@ public final class MentalDominatorService {
         stopChannel(player);
         CHANNELS.remove(player.getUUID());
         MentalCooperationService.clearOwner(player.getUUID());
+            MentalDominatorCombatService.clearOwner(player);
         MentalDominatorSavedData data = MentalDominatorSavedData.get(player.getServer());
         for (MentalDominatorSavedData.ControlledRecord record : data.controlledBy(player.getUUID())) {
             if (record.linkState() == MentalDominatorSavedData.LinkState.ACTIVE) releaseOrDefer(player.getServer(), data, record);
