@@ -1,5 +1,8 @@
 # 이능 직업 서바이벌 (working title)
 
+> **2026-12-03 최신 사용자 결정 (이전 작업 순서보다 우선):** 통합 자동/서버 검증 및 JAR → 잔여 핵심 구현 정리 → Codex 독립 코드 검수 및 수정 → Codex 정식 디자인 → 사용자 통합 실플레이. 디자인 전 사용자 플레이 요구 금지. 자동 테스트와 실플레이 판정 분리. [최신 인계](./CODEX_INDEPENDENT_REVIEW_HANDOFF_2026-12-03.md).
+
+
 > **2026-11-25 계약술사 강행 파기·위약금·칠익의 금기 자동 검증 완료:** 정식 해약은 기존 2단계 승인/원자 제물 소비 보존, 강행 파기는 기존 해약 위약금·하스텔 기존 채무를 그대로 미납 NBT 기록 후 종료, /pact redeem으로 원자 정산·재계약 허용. 무고한 주민/비적대 골렘 실사망 금기를 이사엘·칠익에 적용·UUID 중복차단. [Actions #45539903734](https://github.com/q93503128-a11y/minecraft-java-mod-builds/actions/runs/45539903734) **BUILD VERIFIED / JAR PRODUCED**, 16계약 위약금·세이브·격리 검사 PASS; 실제 클라이언트/멀티 미테스트. 개별 금기/면책 확정 안 된 다른 계약을 임의로 창작하지 않음. [구현 기록](./PACT_FORCE_RELEASE_AND_COVENANTS_CHECKPOINT_2026-11-25.md). **다음 채팅은 [6직업 전수 감사 인계서](./NEXT_CHAT_HANDOFF_6CLASS_AUDIT_2026-11-25.md)부터.**
 
 > **2026-11-25 군체술사 전술 관리 구현:** 기존 이름 기반 전술 8개 저장을 고유 UUID·수정 버전·순서 기반 데이터로 확장, 구형 저장 불러오기 시 기존 활성 이름과 비율 유지. 공통 **U 관리 화면**, 군체술사 전용 **G 빠른 전술 화면**(기존 G 키 직업별 분기), 저장·이름 수정·삭제·순서 변경·일시 비율 적용/복원·즉시 선택을 기존 `MenuUi` 시각 자산으로 연결. [CI #45537546610](https://github.com/q93503128-a11y/minecraft-java-mod-builds/actions/runs/45537546610) **BUILD VERIFIED / JAR PRODUCED**, `verifySwarmRules` 회귀 검증 성공. 현재 퀵 화면은 기존 `Screen` 기반이므로 **게임 내 이동을 계속 유지하는 논블로킹 휠은 미구현**, 실제 시각·동작 평가와 Codex 마감이 필요. [전술 구현 체크포인트](./SWARM_TACTICS_IMPLEMENTATION_CHECKPOINT_2026-11-25.md).

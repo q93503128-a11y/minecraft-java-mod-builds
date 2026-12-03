@@ -1,5 +1,15 @@
 # Build and Runtime Report
 
+> **2026-12-03 최신 사용자 결정 (이전 작업 순서보다 우선):** 통합 자동/서버 검증 및 JAR → 잔여 핵심 구현 정리 → Codex 독립 코드 검수 및 수정 → Codex 정식 디자인 → 사용자 통합 실플레이. 디자인 전 사용자 플레이 요구 금지. 자동 테스트와 실플레이 판정 분리. [최신 인계](./CODEX_INDEPENDENT_REVIEW_HANDOFF_2026-12-03.md).
+
+## 2026-12-03 — 6직업 통합 자동 검증 기준 JAR
+
+- 코드 SHA: 449ac49a57cfe14c983ec8d166167575cbb0e186.
+- [CI #47062997969](https://github.com/q93503128-a11y/minecraft-java-mod-builds/actions/runs/47062997969) SUCCESS. 37 Gradle tasks, 36 executed, one up-to-date; all verification tasks completed. IntegratedCoreVerifier: six-class independent growth, ownership/cooldown NBT, 16 relationship cases, placed XP blocks and six management codecs PASS.
+- JAR VERIFY PASS: 32,411,155 bytes / 285 classes. [JAR + SHA256 + logs](https://github.com/q93503128-a11y/minecraft-java-mod-builds/actions/runs/47062997969/artifacts/15698126214). Artifact archive digest sha256:b17ec9699a38e3d8dbc00ed7342b0e240914943622048e9f071ff6171231f4d2 (not the individual JAR hash). Artifact expires 2026-12-17 UTC.
+- BUILD VERIFIED / JAR PRODUCED / AUTOMATED FIXTURES PASS. Latest external co-load, client gameplay, actual multiplayer NOT TESTED. The separate unrelated cd-a15-export workflow failed; not a failure of the anomalous-classes build. No claim of complete gameplay.
+
+
 ## 2026-11-22 — 제4위계 나하르·라키엘·오르마스·비아르 성취형 심화
 
 - **검증된 코드 SHA:** [`278a5ad`](https://github.com/q93503128-a11y/minecraft-java-mod-builds/commit/278a5ad9875c3957e749b9246f099e96eb2eeb1d). 각 4위계 계약자의 1차 실제 권능 연계·2차 실제 강적 처치/세 생물군계 뿌리+회복 성취. 서버 이벤트에서 유효 적대 대상·실제 막타의 출처를 확인, 비아르 바이옴 NBT는 구형 월드에 추가 가능. 최초 계약의 초희귀 소재를 심화 때 반복 요구하지 않고 서버 동의/제물 비용·심화 진행도 별도 유지.
