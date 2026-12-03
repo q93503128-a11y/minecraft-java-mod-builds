@@ -12,6 +12,7 @@ final class MentalAssistTargetGoal extends Goal {
     private final MentalDominatorSavedData.ControlledRecord record;
     private LivingEntity proposedTarget;
     private int checkDelay;
+    private boolean priorityOrder;
 
     MentalAssistTargetGoal(Mob mob, MentalDominatorSavedData.ControlledRecord record) {
         this.mob = mob;
@@ -24,6 +25,9 @@ final class MentalAssistTargetGoal extends Goal {
         if (!mob.isAlive() || mob.isNoAi() || record.linkState() != MentalDominatorSavedData.LinkState.ACTIVE) return false;
         ServerPlayer owner = MentalDominatorService.onlineOwner(mob.level().getServer(), record.ownerId());
         if (owner == null || !owner.isAlive() || owner.level() != mob.level()) return false;
+        LivingEntity preferred=MentalCooperationService.preferred(mob,record,owner);
+        if(preferred!=null){proposedTarget=preferred;priorityOrder=true;return true;}
+        priorityOrder=false;
         LivingEntity current = mob.getTarget();
         if (current != null && current.isAlive() && MentalDominatorService.isValidCombatTarget(
                 owner, current, record.allowPlayerDamage())) return false;
@@ -45,6 +49,8 @@ final class MentalAssistTargetGoal extends Goal {
         if (proposedTarget == null || !proposedTarget.isAlive() || proposedTarget.level() != mob.level()
                 || mob.distanceToSqr(proposedTarget) > 40.0 * 40.0) return false;
         ServerPlayer owner = MentalDominatorService.onlineOwner(mob.level().getServer(), record.ownerId());
+        if(priorityOrder&&MentalCooperationService.preferred(mob,record,owner)!=proposedTarget)return false;
+        if(!priorityOrder&&MentalCooperationService.preferred(mob,record,owner)!=null)return false;
         return owner != null && owner.level() == mob.level()
                 && MentalDominatorService.isValidCombatTarget(owner, proposedTarget, record.allowPlayerDamage());
     }

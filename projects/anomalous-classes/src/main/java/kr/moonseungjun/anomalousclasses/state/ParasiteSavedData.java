@@ -35,6 +35,7 @@ public final class ParasiteSavedData extends SavedData {
 
         public long bd() { return bd; }
         public int mastery(String species) { return mastery.getOrDefault(species, 0); }
+        public Map<String,Integer> masteryView(){return Map.copyOf(mastery);}
         public UUID host() { return host; }
         public String dimension() { return dimension; }
         public long deathLockUntil() { return deathLockUntil; }

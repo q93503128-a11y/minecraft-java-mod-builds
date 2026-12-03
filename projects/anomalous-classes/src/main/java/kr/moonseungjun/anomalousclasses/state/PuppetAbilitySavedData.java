@@ -50,6 +50,12 @@ public final class PuppetAbilitySavedData extends SavedData {
     }
 
     private final Map<UUID, AbilityState> owners = new HashMap<>();
+    private final Map<UUID,Long> survivalReady=new HashMap<>();
+    public boolean survivalReady(UUID owner,long now){return now>=survivalReady.getOrDefault(owner,0L);}
+    public boolean consumeSurvival(UUID owner,long now){
+        if(owner==null||!survivalReady(owner,now))return false;
+        survivalReady.put(owner,now+2400L);setDirty();return true;
+    }
 
     public static PuppetAbilitySavedData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, FILE);
@@ -93,6 +99,9 @@ public final class PuppetAbilitySavedData extends SavedData {
             saved.add(owner);
         });
         tag.put("owners", saved);
+        ListTag protection=new ListTag();
+        survivalReady.forEach((id,until)->{CompoundTag row=new CompoundTag();row.putUUID("owner",id);row.putLong("until",until);protection.add(row);});
+        tag.put("survival",protection);
         return tag;
     }
 
@@ -108,6 +117,8 @@ public final class PuppetAbilitySavedData extends SavedData {
                 // Corrupted cooldowns never grant arbitrary combat advantage.
             }
         }
+        for(Tag entry:tag.getList("survival",Tag.TAG_COMPOUND))
+            if(entry instanceof CompoundTag row&&row.hasUUID("owner"))saved.survivalReady.put(row.getUUID("owner"),Math.max(0L,row.getLong("until")));
         return saved;
     }
 }

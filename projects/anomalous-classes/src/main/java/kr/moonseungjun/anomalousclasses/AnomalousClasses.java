@@ -91,7 +91,9 @@ public final class AnomalousClasses {
         NeoForge.EVENT_BUS.addListener(RpgExperienceService::onItemCrafted);
         NeoForge.EVENT_BUS.addListener(RpgExperienceService::onAdvancementEarned);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, RpgExperienceService::onBlockBreak);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, RpgExperienceService::onBlockPlace);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, PactCovenantService::onBreak);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, kr.moonseungjun.anomalousclasses.state.ClassCombatAuthority::onIncoming);
         NeoForge.EVENT_BUS.addListener(BarrierCasterService::onIncoming);
         NeoForge.EVENT_BUS.addListener(BarrierCasterService::onProjectile);
         NeoForge.EVENT_BUS.addListener(BarrierCasterService::onDeath);
@@ -125,6 +127,7 @@ public final class AnomalousClasses {
         NeoForge.EVENT_BUS.addListener(PuppetCombatService::onLivingDamage);
         NeoForge.EVENT_BUS.addListener(ParasiteService::onDamage);
         NeoForge.EVENT_BUS.addListener(ParasiteService::onIncomingDamage);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, RpgExperienceService::snapshotDeath);
         NeoForge.EVENT_BUS.addListener(ParasiteService::onDeath);
         NeoForge.EVENT_BUS.addListener(ParasiteService::onBlockBreak);
         NeoForge.EVENT_BUS.addListener(ParasiteService::onEntityJoin);
@@ -163,7 +166,6 @@ public final class AnomalousClasses {
     }
 
     private void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        CombatTracker.remove(event.getEntity().getUUID());
         MentalDominatorService.onPlayerLogout(event.getEntity());
         ParasiteService.onLogout(event.getEntity());
         ParasiteTraitService.logout(event.getEntity().getUUID());

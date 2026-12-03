@@ -17,6 +17,11 @@ import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
  */
 public final class PuppetCombatService {
     private static final double GUARD_DISTANCE = 4.25;
+    private record Link(java.util.UUID owner,java.util.UUID target){}
+    private record GuardCombo(java.util.UUID shield,long expires,long ready){}
+    private static final java.util.Map<Link,GuardCombo> COMBOS=new java.util.HashMap<>();
+    private static MinecraftServer comboServer;
+    private static long nextCleanup;
     private PuppetCombatService() {}
 
     public static boolean allied(PuppetEntity puppet, LivingEntity other) {
@@ -24,6 +29,7 @@ public final class PuppetCombatService {
         MinecraftServer server = puppet.level().getServer();
         ServerPlayer owner = server.getPlayerList().getPlayer(puppet.puppetOwner());
         if (other.getUUID().equals(puppet.puppetOwner())) return true;
+        if(owner!=null && (ClassCombatAuthority.allied(owner,other)||ClassCombatAuthority.blocks(server,puppet,other)))return true;
         if (other instanceof Player player) {
             // Fail closed if owner is offline, so an orphan does not attack strangers.
             return owner == null || owner.isAlliedTo(player);
@@ -48,9 +54,21 @@ public final class PuppetCombatService {
         if (!(victim.level() instanceof ServerLevel level) || event.getNewDamage() <= 0.0F) return;
         DamageSource source = event.getSource();
         Entity actor = source.getEntity();
+        if(comboServer!=level.getServer()){COMBOS.clear();comboServer=level.getServer();nextCleanup=0;}
+        long now=level.getServer().overworld().getGameTime();
+        if(now>=nextCleanup){COMBOS.entrySet().removeIf(e->e.getValue().ready()<=now);nextCleanup=now+20;}
         if (actor instanceof PuppetEntity puppet && allied(puppet, victim)) {
             event.setNewDamage(0.0F);
             return;
+        }
+        if(actor instanceof PuppetEntity puppet&&puppet.puppetOwner()!=null){
+            Link key=new Link(puppet.puppetOwner(),victim.getUUID());
+            GuardCombo combo=COMBOS.get(key);
+            var owner=level.getServer().getPlayerList().getPlayer(puppet.puppetOwner());
+            if(combo!=null&&combo.expires()>now&&!combo.shield().equals(puppet.puppetId())&&owner!=null
+                &&PuppetService.isPuppeteer(owner)&&PuppeteerRules.rank(ClassProfileSavedData.get(level.getServer()).profile(owner.getUUID()),"response_attunement")>=25){
+                event.setNewDamage(event.getNewDamage()*1.05F);COMBOS.put(key,new GuardCombo(combo.shield(),0,combo.ready()));
+            }
         }
         if (victim instanceof PuppetEntity puppet) {
             if (actor instanceof LivingEntity attacker && allied(puppet, attacker)) {
@@ -61,6 +79,10 @@ public final class PuppetCombatService {
                 var profile = ClassProfileSavedData.get(level.getServer()).profile(puppet.puppetOwner());
                 float reduced = (float) Math.max(0.0,
                         event.getNewDamage() * PuppeteerRules.incomingDamageFactor(profile, puppet.blueprint()));
+                if(reduced>=puppet.getHealth()&&!source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)
+                    &&!source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_ARMOR)
+                    &&PuppetAbilityService.tryPreserve(level.getServer().getPlayerList().getPlayer(puppet.puppetOwner()),puppet))
+                    reduced=Math.max(0F,puppet.getHealth()-1F);
                 event.setNewDamage(reduced);
             }
         }
@@ -105,6 +127,12 @@ public final class PuppetCombatService {
             // Defense takes place at this shield's actual server hitbox location.
             float blockFraction = shield.frame() == PuppetBlueprint.Frame.HEAVY ? .48F : .36F;
             event.setNewDamage(Math.max(0.0F, event.getNewDamage() * (1.0F - blockFraction)));
+            if(shieldOwner!=null&&actor instanceof LivingEntity threat&&!allied(shield,threat)
+                &&PuppeteerRules.rank(ClassProfileSavedData.get(level.getServer()).profile(shieldOwner.getUUID()),"response_attunement")>=25){
+                Link key=new Link(shieldOwner.getUUID(),actor.getUUID());
+                GuardCombo existing=COMBOS.get(key);
+                if(existing==null||existing.ready()<=now)COMBOS.put(key,new GuardCombo(shield.puppetId(),now+60,now+160));
+            }
             return; // No stacking shields for exploitative permanent invulnerability.
         }
     }

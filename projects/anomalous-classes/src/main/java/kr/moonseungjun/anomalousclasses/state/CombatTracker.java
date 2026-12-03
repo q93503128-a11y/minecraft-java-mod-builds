@@ -1,44 +1,30 @@
 package kr.moonseungjun.anomalousclasses.state;
-
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
-
-public final class CombatTracker {
-    /** D11 lists eight seconds as an adjustable starting value, not a final balance decision. */
-    public static final int COMBAT_CLEAR_TICKS = 8 * 20;
-    private static final Map<UUID, Integer> LAST_COMBAT_TICK = new ConcurrentHashMap<>();
-
-    private CombatTracker() {}
-
-    public static void onDamage(LivingDamageEvent.Post event) {
-        Entity attacker = event.getSource().getEntity();
-        if (attacker instanceof ServerPlayer player) mark(player);
-        if (event.getEntity() instanceof ServerPlayer player) mark(player);
+public final class CombatTracker{
+    public static final int COMBAT_CLEAR_TICKS=160;
+    private CombatTracker(){}
+    public static void onDamage(LivingDamageEvent.Post event){
+        var server=event.getEntity().level().getServer();
+        if(event.getNewDamage()<=0||server==null||event.getEntity().level().isClientSide())return;
+        Entity attacker=event.getSource().getEntity();
+        if(attacker==null)attacker=event.getSource().getDirectEntity();
+        var actor=ClassCombatAuthority.onlineOwner(server,attacker);
+        var victim=ClassCombatAuthority.onlineOwner(server,event.getEntity());
+        if(actor!=null)markOwnedCombat(actor);
+        if(victim!=null&&victim!=actor)markOwnedCombat(victim);
     }
-
-    /** Controlled companion combat must lock class changes just like player attacks. */
-    public static void markOwnedCombat(ServerPlayer player) { mark(player); }
-
-    public static boolean isLocked(ServerPlayer player) {
-        Integer last = LAST_COMBAT_TICK.get(player.getUUID());
-        if (last == null || player.getServer() == null) return false;
-        int elapsed = player.getServer().getTickCount() - last;
-        if (elapsed < 0 || elapsed >= COMBAT_CLEAR_TICKS) {
-            LAST_COMBAT_TICK.remove(player.getUUID());
-            return false;
-        }
-        return true;
+    public static void markOwnedCombat(ServerPlayer player){
+        if(player==null||player.getServer()==null)return;
+        var data=ClassProfileSavedData.get(player.getServer());
+        var profile=data.profile(player.getUUID());
+        long until=player.getServer().overworld().getGameTime()+COMBAT_CLEAR_TICKS;
+        if(until>profile.combatUntil()){profile.setCombatUntil(until);data.setDirty();}
     }
-
-    public static void remove(UUID playerId) {
-        LAST_COMBAT_TICK.remove(playerId);
-    }
-
-    private static void mark(ServerPlayer player) {
-        if (player.getServer() != null) LAST_COMBAT_TICK.put(player.getUUID(), player.getServer().getTickCount());
+    public static boolean isLocked(ServerPlayer player){
+        if(player==null||player.getServer()==null)return false;
+        long remain=ClassProfileSavedData.get(player.getServer()).profile(player.getUUID()).combatUntil()-player.getServer().overworld().getGameTime();
+        return remain>0&&remain<=COMBAT_CLEAR_TICKS;
     }
 }

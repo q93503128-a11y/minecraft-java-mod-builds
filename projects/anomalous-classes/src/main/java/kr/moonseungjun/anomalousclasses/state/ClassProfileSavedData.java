@@ -43,6 +43,7 @@ public final class ClassProfileSavedData extends SavedData {
             playerTag.putString("currentClass", profile.currentClass().map(ClassId::key).orElse(""));
             playerTag.putString("equippedFocus", profile.equippedFocus().map(ClassFocus::key).orElse(""));
             playerTag.putInt("revision", profile.revision());
+            playerTag.putLong("combatUntil",profile.combatUntil());
             ListTag milestones = new ListTag();
             profile.rpgMilestones().stream().sorted().forEach(value -> milestones.add(StringTag.valueOf(value)));
             playerTag.put("rpgMilestones", milestones);
@@ -120,6 +121,7 @@ public final class ClassProfileSavedData extends SavedData {
             }
             PlayerClassProfile profile = new PlayerClassProfile();
             profile.load(selected, progress, focus, playerTag.getInt("revision"), milestones);
+            profile.setCombatUntil(playerTag.getLong("combatUntil"));
             data.profiles.put(playerId, profile);
         }
         return data;

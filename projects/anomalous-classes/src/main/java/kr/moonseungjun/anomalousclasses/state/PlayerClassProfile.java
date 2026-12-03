@@ -12,6 +12,9 @@ public final class PlayerClassProfile {
     private final EnumMap<ClassId, ClassProgress> progress = new EnumMap<>(ClassId.class);
     private final Set<String> rpgMilestones = new HashSet<>();
     private int revision;
+    private long combatUntil;
+    public long combatUntil(){return combatUntil;}
+    public void setCombatUntil(long value){combatUntil=Math.max(0L,value);}
 
     public PlayerClassProfile() {
         for (ClassId id : ClassId.values()) progress.put(id, ClassProgress.fresh());

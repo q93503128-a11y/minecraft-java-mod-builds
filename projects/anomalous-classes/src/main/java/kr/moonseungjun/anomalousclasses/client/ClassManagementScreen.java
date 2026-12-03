@@ -13,15 +13,19 @@ import net.neoforged.neoforge.network.PacketDistributor;
 /** Honest fallback for classes whose server management state is not available yet. */
 public final class ClassManagementScreen extends Screen {
     private final ProfileStatePayload profile;
+    private final net.minecraft.nbt.CompoundTag serverSnapshot;
+    public net.minecraft.nbt.CompoundTag serverSnapshot(){return serverSnapshot.copy();}
     private final ClassId classId;
     private ClassManagementLayout layout;
     private MenuUi.Button backButton;
     private MenuUi.Button changeButton;
     private boolean pending;
 
-    public ClassManagementScreen(ProfileStatePayload profile) {
+    public ClassManagementScreen(ProfileStatePayload profile){this(profile,new net.minecraft.nbt.CompoundTag());}
+    public ClassManagementScreen(ProfileStatePayload profile,net.minecraft.nbt.CompoundTag snapshot){
         super(Component.translatable("screen.anomalousclasses.class_management.title"));
-        this.profile = profile;
+        this.profile=profile;
+        this.serverSnapshot=snapshot.copy();
         this.classId = ClassId.fromNetworkIndex(profile.classIndex()).orElse(ClassId.MENTAL_DOMINATOR);
     }
 

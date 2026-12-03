@@ -22,6 +22,8 @@ public final class PuppeteerFoundationVerifier {
     public static void main(String[] args) throws Exception {
         check(PuppeteerRules.targetScanInterval(new PlayerClassProfile()) == 20, "base target scan");
         UUID owner = UUID.randomUUID(), id = UUID.randomUUID();
+        var survival=new PuppetAbilitySavedData();
+        check(survival.consumeSurvival(owner,100)&&!survival.consumeSurvival(owner,101)&&survival.survivalReady(owner,2500),"emergency survival cooldown");
         Map<String,Integer> paid = PuppetEconomy.starterBlueprintLedger(PuppetBlueprint.Size.NORMAL);
         check(paid.get("minecraft:oak_planks") == 4, "starter plank count");
         check(paid.get("minecraft:stick") == 4, "starter stick count");

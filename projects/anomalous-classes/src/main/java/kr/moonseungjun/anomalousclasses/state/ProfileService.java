@@ -28,7 +28,7 @@ public final class ProfileService {
         }
         profile.currentClass().ifPresentOrElse(id ->
                 ClassNetwork.sendToPlayer(player, new ClassManagementStatePayload(
-                        ProfileStatePayload.from(player, profile, id))),
+                        ProfileStatePayload.from(player, profile, id),ClassManagementSnapshot.of(player,id))),
                 () -> ClassSelectionService.openMenu(player));
     }
 
@@ -44,6 +44,9 @@ public final class ProfileService {
         if (nextLevel > Integer.MAX_VALUE || nextPoints > Integer.MAX_VALUE) return false;
         profile.updateProgress(active, current.withLevelAndExperience((int) nextLevel, current.experience(), (int) nextPoints));
         savedData.setDirty();
+        SkillTreeAttributeService.apply(player,active,profile.progress(active));
+        if(active==ClassId.PARASITE_MORPHER)ParasiteService.refreshGrowth(player);
+        if(active==ClassId.PACT_CASTER)PactBlessingService.apply(player);
         open(player);
         return true;
     }

@@ -46,6 +46,7 @@ public final class ParasiteTraitService {
     public static final String BLUFF_EARTH_RISE = "anomalousclasses:bluff_earth_rise";
     private static final Map<UUID, Boolean> MODES = new HashMap<>();
     private ParasiteTraitService() {}
+    public static boolean mode(ServerPlayer owner){return MODES.getOrDefault(owner.getUUID(),false);}
 
     public static void input(ServerPlayer owner, int slot) {
         if (owner.getServer() == null || !owner.isAlive() || !ParasiteService.current(owner)) {

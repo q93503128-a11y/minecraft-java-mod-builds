@@ -53,7 +53,7 @@ public final class ClientModEvents {
 
     @SubscribeEvent
     public static void registerClientPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("2");
+        PayloadRegistrar registrar = event.registrar("3");
         registrar.playToClient(ParasiteHostViewPayload.TYPE, ParasiteHostViewPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() ->
                         ParasiteViewClient.receive(payload)));

@@ -32,7 +32,14 @@ public final class RpgExperienceService {
     private static final int MAX_RECENT_MINES = 2_048;
     private static final Map<UUID, LinkedHashMap<String, Long>> MINED_POSITIONS = new java.util.HashMap<>();
 
+    private static final java.util.Set<LivingDeathEvent> EXCLUDED_DEATHS=java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
     private RpgExperienceService() {}
+    public static void snapshotDeath(LivingDeathEvent event){
+        if(!(event.getEntity() instanceof Mob victim)||victim.level().isClientSide()||victim.level().getServer()==null)return;
+        var server=victim.level().getServer();
+        if(MentalDominatorSavedData.get(server).controlled(victim.getUUID())!=null
+          ||ParasiteSavedData.get(server).ownerOf(victim.getUUID())!=null)EXCLUDED_DEATHS.add(event);
+    }
 
     public static void award(ServerPlayer player, long xp) {
         if (!eligible(player) || xp <= 0) return;
@@ -66,7 +73,7 @@ public final class RpgExperienceService {
     }
 
     public static void onLivingDeath(LivingDeathEvent event) {
-        if (event.isCanceled() || event.getEntity().getPersistentData().getBoolean("anomalousclasses_trial_guardian")
+        if (EXCLUDED_DEATHS.remove(event) || event.isCanceled() || event.getEntity().getPersistentData().getBoolean("anomalousclasses_trial_guardian")
                 || !(event.getEntity() instanceof Mob victim)
                 || (event.getEntity() instanceof PuppetEntity || event.getEntity() instanceof SwarmNodeEntity)
                 || victim.level().isClientSide()) return;
@@ -115,12 +122,17 @@ public final class RpgExperienceService {
         return owner;
     }
 
+    public static void onBlockPlace(BlockEvent.EntityPlaceEvent event){
+        if(event.isCanceled()||!(event.getEntity() instanceof ServerPlayer player)||player.getServer()==null||mineReward(event.getPlacedBlock())<=0)return;
+        PlacedRewardBlockData.get(player.getServer()).mark(player.serverLevel().dimension().location()+":"+event.getPos().asLong());
+    }
     public static void onBlockBreak(BlockEvent.BreakEvent event) {
-        if (event.isCanceled() || !(event.getPlayer() instanceof ServerPlayer player)) return;
+        if (event.isCanceled() || !(event.getPlayer() instanceof ServerPlayer player) || player.getServer()==null) return;
+        String key = player.serverLevel().dimension().location() + ":" + event.getPos().asLong();
+        if(PlacedRewardBlockData.get(player.getServer()).take(key))return;
         int amount = mineReward(event.getState());
         if (amount <= 0 || !eligible(player)) return;
         long now = player.serverLevel().getGameTime();
-        String key = player.serverLevel().dimension().location() + ":" + event.getPos().asLong();
         LinkedHashMap<String, Long> recent = MINED_POSITIONS.computeIfAbsent(player.getUUID(),
                 ignored -> new LinkedHashMap<>(32, .75f, true) {
                     @Override protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {

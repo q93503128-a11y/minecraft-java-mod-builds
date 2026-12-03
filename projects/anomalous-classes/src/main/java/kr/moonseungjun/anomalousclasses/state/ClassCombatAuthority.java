@@ -1,0 +1,60 @@
+package kr.moonseungjun.anomalousclasses.state;
+import java.util.UUID;
+import kr.moonseungjun.anomalousclasses.entity.PuppetEntity;
+import kr.moonseungjun.anomalousclasses.entity.SwarmNodeEntity;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+
+/** Shared server-side relationship rules for class-owned entities. */
+public final class ClassCombatAuthority {
+    private ClassCombatAuthority(){}
+    public record Owner(UUID id,boolean classUnit){}
+    public static Owner resolve(MinecraftServer server,Entity entity){
+        if(server==null || entity==null)return null;
+        if(entity instanceof Projectile p && p.getOwner()!=null && p.getOwner()!=entity)entity=p.getOwner();
+        if(entity instanceof ServerPlayer p)return new Owner(p.getUUID(),false);
+        if(entity instanceof PuppetEntity p)return new Owner(p.puppetOwner(),true);
+        if(entity instanceof SwarmNodeEntity s)return new Owner(s.ownerId(),true);
+        var mental=MentalDominatorSavedData.get(server).controlled(entity.getUUID());
+        if(mental!=null && mental.linkState()==MentalDominatorSavedData.LinkState.ACTIVE)return new Owner(mental.ownerId(),true);
+        UUID parasite=ParasiteSavedData.get(server).ownerOf(entity.getUUID());
+        if(parasite!=null)return new Owner(parasite,true);
+        if(entity instanceof TamableAnimal tame && tame.getOwnerUUID()!=null)return new Owner(tame.getOwnerUUID(),false);
+        return null;
+    }
+    public static ServerPlayer onlineOwner(MinecraftServer server,Entity entity){
+        Owner o=resolve(server,entity);return o==null||o.id()==null?null:server.getPlayerList().getPlayer(o.id());
+    }
+    public static boolean blockedOwners(boolean pvp,boolean sameOwner,boolean sameTeam,boolean resolved){
+        return !resolved||sameOwner||sameTeam||!pvp;
+    }
+    public static boolean blocks(MinecraftServer server,Entity actor,Entity victim){
+        if(actor==null||victim==null||actor==victim)return false;
+        Owner a=resolve(server,actor),b=resolve(server,victim);
+        if(a==null||b==null||(!a.classUnit()&&!b.classUnit()))return false;
+        if(a.id()==null||b.id()==null)return true;
+        var pa=server.getPlayerList().getPlayer(a.id());var pb=server.getPlayerList().getPlayer(b.id());
+        return blockedOwners(server.isPvpAllowed(),a.id().equals(b.id()),
+          pa!=null&&pb!=null&&(pa.isAlliedTo(pb)||pb.isAlliedTo(pa)),pa!=null&&pb!=null);
+    }
+    public static boolean allied(ServerPlayer owner,Entity target){
+        if(owner==null||owner.getServer()==null||target==null)return true;
+        if(target==owner||owner.isAlliedTo(target))return true;
+        Owner b=resolve(owner.getServer(),target);
+        if(b==null)return false;
+        if(b.id()==null||owner.getUUID().equals(b.id()))return true;
+        var other=owner.getServer().getPlayerList().getPlayer(b.id());
+        return other==null||owner.isAlliedTo(other)||other.isAlliedTo(owner);
+    }
+    public static void onIncoming(LivingIncomingDamageEvent event){
+        var victim=event.getEntity();var server=victim.level().getServer();
+        if(server==null||victim.level().isClientSide()||event.getAmount()<=0)return;
+        Entity actor=event.getSource().getEntity();
+        if(actor==null)actor=event.getSource().getDirectEntity();
+        if(blocks(server,actor,victim))event.setCanceled(true);
+    }
+}

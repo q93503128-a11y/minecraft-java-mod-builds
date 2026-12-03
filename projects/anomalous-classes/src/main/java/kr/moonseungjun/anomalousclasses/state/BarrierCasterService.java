@@ -161,6 +161,23 @@ public final class BarrierCasterService {
             default -> { }
         }
     }
+    public static net.minecraft.nbt.CompoundTag managementSnapshot(ServerPlayer player){
+        var out=new net.minecraft.nbt.CompoundTag();Runtime r=live(player);long now=tick(player.getServer());
+        out.putString("selectedKind",r.selectedKind.name());out.putString("selectedSize",r.selectedSize.name());out.putBoolean("preview",r.preview);
+        var saved=BarrierSavedData.get(player.getServer());
+        if(saved.lastKind(player.getUUID())!=null)out.putString("lastKind",saved.lastKind(player.getUUID()).name());
+        if(saved.lastSize(player.getUUID())!=null)out.putString("lastSize",saved.lastSize(player.getUUID()).name());
+        var rows=new net.minecraft.nbt.ListTag();
+        for(Boundary b:r.barriers)if(b.active(now)){
+            var row=new net.minecraft.nbt.CompoundTag();row.putUUID("id",b.id);
+            row.putString("kind",b.kind.name());row.putString("size",b.size.name());row.putDouble("radius",b.size.radius);
+            row.putString("dimension",b.world.dimension().location().toString());row.putDouble("x",b.base.x);row.putDouble("y",b.base.y);row.putDouble("z",b.base.z);
+            row.putLong("remainingTicks",Math.max(0,b.expires-now));row.putBoolean("amplified",b.amplified(now));
+            if(b.kind!=BarrierRules.Kind.COMPRESSION){row.putDouble("integrity",b.integrity);row.putDouble("maximumIntegrity",b.integrityMax);}
+            rows.add(row);
+        }
+        out.put("barriers",rows);return out;
+    }
     private static Component label(BarrierRules.Kind kind) {
         return Component.translatable("message.anomalousclasses.barrier.kind."
                 + kind.name().toLowerCase(java.util.Locale.ROOT));
@@ -444,7 +461,7 @@ public final class BarrierCasterService {
         return left;
     }
     public static void onDeath(LivingDeathEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) LIVE.remove(player.getUUID());
+        if (!event.isCanceled() && event.getEntity() instanceof ServerPlayer player) LIVE.remove(player.getUUID());
     }
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         LIVE.remove(event.getEntity().getUUID());

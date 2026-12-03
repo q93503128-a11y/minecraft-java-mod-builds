@@ -149,9 +149,38 @@ public final class PuppetAbilityService {
         PuppetService.consume(player.getInventory(), bill);
         puppet.heal(heal);
         puppet.syncSnapshot();
+        if(PuppeteerRules.rank(profile,"emergency_repair")>=20){
+            player.serverLevel().getEntitiesOfClass(PuppetEntity.class,puppet.getBoundingBox().inflate(8),
+                p->p!=puppet&&p.isAlive()&&p.blueprint()!=null&&player.getUUID().equals(p.puppetOwner())
+                    &&p.getHealth()<p.getMaxHealth()&&p.distanceToSqr(puppet)<=64&&registered(player,p))
+                .stream().min(java.util.Comparator.comparingDouble(p->p.distanceToSqr(puppet))).ifPresent(p->{
+                    float extra=Math.min(p.getMaxHealth()-p.getHealth(),p.getMaxHealth()*.09F);
+                    var extraBill=PuppetEconomy.emergencyStitchMaterials(p.blueprint(),extra/p.getMaxHealth());
+                    if(!extraBill.isEmpty()&&PuppetService.hasMaterials(player.getInventory(),extraBill)){
+                        PuppetService.consume(player.getInventory(),extraBill);p.heal(extra);p.syncSnapshot();
+                    }
+                });
+        }
         return true;
     }
 
+    private static boolean registered(ServerPlayer owner,PuppetEntity puppet){
+        if(puppet.puppetId()==null)return false;
+        var entry=PuppetRegistrySavedData.get(owner.getServer()).find(puppet.puppetId()).orElse(null);
+        return entry!=null&&entry.location()==PuppetRegistrySavedData.Location.DEPLOYED
+            &&entry.revision()==puppet.revision()&&entry.blueprint().ownerId().equals(owner.getUUID());
+    }
+    public static boolean tryPreserve(ServerPlayer owner,PuppetEntity puppet){
+        if(owner==null||!PuppetService.isPuppeteer(owner)||!owner.isAlive()||owner.level()!=puppet.level()
+            ||puppet.blueprint()==null||!registered(owner,puppet))return false;
+        var profile=ClassProfileSavedData.get(owner.getServer()).profile(owner.getUUID());
+        if(PuppeteerRules.rank(profile,"emergency_repair")<25)return false;
+        var storage=PuppetAbilitySavedData.get(owner.getServer());long now=PuppetAbilitySavedData.gameTime(owner.getServer());
+        if(!storage.survivalReady(owner.getUUID(),now))return false;
+        var bill=PuppetEconomy.emergencyStitchMaterials(puppet.blueprint(),.18);
+        if(bill.isEmpty()||!PuppetService.hasMaterials(owner.getInventory(),bill)||!storage.consumeSurvival(owner.getUUID(),now))return false;
+        PuppetService.consume(owner.getInventory(),bill);return true;
+    }
     private static boolean hasActivePuppets(ServerPlayer owner) {
         for (var record : PuppetRegistrySavedData.get(owner.getServer()).deployedBy(owner.getUUID())) {
             Entity e = owner.serverLevel().getEntity(record.blueprint().puppetId());

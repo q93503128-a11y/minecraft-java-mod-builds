@@ -514,9 +514,14 @@ public final class ParasiteService {
             return;
         }
         Mob target = aimed(player);
+        PlayerClassProfile profile=ClassProfileSavedData.get(player.getServer()).profile(player.getUUID());
         if (target == null || !target.getUUID().equals(ch.target) || !eligible(player, target, false)) {
-            ch.ticks = Math.max(0, ch.ticks - (ch.anchored ? 2 : 4));
-            if (++ch.lostTicks > (ch.anchored ? 14 : 8)) {
+            Entity original=player.serverLevel().getEntity(ch.target);
+            if(!(original instanceof Mob same)||!eligible(player,same,false)){CHANNELS.remove(player.getUUID());return;}
+            int precision=ParasiteRules.rank(profile,"infiltration_precision");
+            int grace=Math.max(ch.anchored?14:8,precision>=10?12:0);
+            if(precision<10||ch.lostTicks>=12)ch.ticks=Math.max(0,ch.ticks-(ch.anchored?2:4));
+            if(++ch.lostTicks>grace){
                 CHANNELS.remove(player.getUUID());
                 return;
             }
@@ -524,7 +529,6 @@ public final class ParasiteService {
         }
         ch.lostTicks = 0;
         ParasiteSavedData.State state = ParasiteSavedData.get(player.getServer()).player(player.getUUID());
-        PlayerClassProfile profile = ClassProfileSavedData.get(player.getServer()).profile(player.getUUID());
         var spec = ParasiteRules.supported(BuiltInRegistries.ENTITY_TYPE.getKey(target.getType()));
         if (spec == null) { CHANNELS.remove(player.getUUID()); return; }
         int duration = ParasiteRules.infiltrationTicks(spec, state.bd(), profile);

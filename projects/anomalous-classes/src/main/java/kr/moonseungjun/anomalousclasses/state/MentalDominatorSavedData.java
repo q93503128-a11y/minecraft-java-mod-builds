@@ -29,6 +29,14 @@ public final class MentalDominatorSavedData extends SavedData {
         private double psyche;
         private double lastMaximum;
         private long nextFocusGuard;
+        private final long[] spellReady=new long[4];
+        private long crisisUntil,crisisReady;
+        public long spellReady(int slot){return spellReady[slot];}
+        public void setSpellReady(int slot,long value){spellReady[slot]=Math.max(0L,value);}
+        public boolean crisisActive(long now){return now<crisisUntil;}
+        public void tryCrisis(long now,boolean below){
+            if(below&&now>=crisisReady){crisisUntil=now+60;crisisReady=now+900;}
+        }
         private boolean initialized;
         private boolean allowPlayerDamageByDefault;
         private int revision;
@@ -153,6 +161,8 @@ public final class MentalDominatorSavedData extends SavedData {
             player.putDouble("psyche", state.psyche);
             player.putDouble("lastMaximum", state.lastMaximum);
             player.putLong("nextFocusGuard", state.nextFocusGuard);
+            player.putLong("crisisUntil",state.crisisUntil);player.putLong("crisisReady",state.crisisReady);
+            for(int i=0;i<4;i++)player.putLong("spellReady"+i,state.spellReady[i]);
             player.putBoolean("initialized", state.initialized);
             player.putBoolean("allowPlayerDamageByDefault", state.allowPlayerDamageByDefault);
             player.putInt("revision", state.revision);
@@ -202,6 +212,9 @@ public final class MentalDominatorSavedData extends SavedData {
             state.setPsyche(encoded.getDouble("psyche"));
             state.setLastMaximum(encoded.getDouble("lastMaximum"));
             state.nextFocusGuard = Math.max(0L, encoded.getLong("nextFocusGuard"));
+            state.crisisUntil=Math.max(0L,encoded.getLong("crisisUntil"));
+            state.crisisReady=Math.max(0L,encoded.getLong("crisisReady"));
+            for(int i=0;i<4;i++)state.setSpellReady(i,encoded.getLong("spellReady"+i));
             state.setInitialized(encoded.getBoolean("initialized"));
             state.setAllowPlayerDamageByDefault(encoded.getBoolean("allowPlayerDamageByDefault"));
             state.revision = Math.max(0, encoded.getInt("revision"));

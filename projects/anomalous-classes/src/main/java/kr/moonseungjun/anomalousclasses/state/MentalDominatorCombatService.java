@@ -36,12 +36,15 @@ public final class MentalDominatorCombatService {
         SHOCK, SUGGESTION, OVERLOAD, CONTAINMENT;
         static Spell of(int value) { return value >= 0 && value < values().length ? values()[value] : null; }
     }
-    private record Stun(Mob mob, long expires) {}
+    private record Stun(Mob mob,long expires,boolean slowAfter){}
+    private record Slow(Mob mob,long expires){}
+    private static final ResourceLocation SLOW=ResourceLocation.fromNamespaceAndPath(AnomalousClasses.MOD_ID,"mental_containment_slow");
+    private static final Map<UUID,Slow> SLOWS=new HashMap<>();
+    private static final Map<Link,Long> CONTAINMENT_OPENINGS=new HashMap<>();
     private record Overload(Mob mob, UUID owner, long expires, double share, int rank) {}
     private record Link(UUID owner, UUID target) {}
     private record Echo(UUID target, long expires) {}
 
-    private static final Map<UUID, EnumMap<Spell, Long>> COOLDOWNS = new HashMap<>();
     private static final Map<UUID, Stun> STUNS = new HashMap<>();
     private static final Map<UUID, Overload> OVERLOADS = new HashMap<>();
     private static final Map<UUID, Echo> ECHOES = new HashMap<>();
@@ -64,11 +67,12 @@ public final class MentalDominatorCombatService {
             tell(player, "message.anomalousclasses.mental_spell.channeling");
             return;
         }
-        long ready = COOLDOWNS.getOrDefault(player.getUUID(), new EnumMap<>(Spell.class))
-                .getOrDefault(spell, 0L);
-        if (now < ready) {
+        long worldTime=player.getServer().overworld().getGameTime();
+        var savedTimers=MentalDominatorSavedData.get(player.getServer());
+        long ready=savedTimers.player(player.getUUID()).spellReady(spell.ordinal());
+        if (worldTime < ready) {
             player.displayClientMessage(Component.translatable("message.anomalousclasses.mental_spell.cooldown",
-                    (ready - now + 19) / 20), true);
+                    (ready - worldTime + 19) / 20), true);
             return;
         }
 
@@ -128,8 +132,8 @@ public final class MentalDominatorCombatService {
             case OVERLOAD -> MentalDominatorConfig.value(cfg.overloadCooldown);
             case CONTAINMENT -> MentalDominatorConfig.value(cfg.containmentCooldown);
         };
-        COOLDOWNS.computeIfAbsent(player.getUUID(), ignored -> new EnumMap<>(Spell.class))
-                .put(spell, now + cooldown);
+        savedTimers.player(player.getUUID()).setSpellReady(spell.ordinal(),worldTime+cooldown);
+        savedTimers.changed();
         ServerLevel world = player.serverLevel();
         switch (spell) {
             case SHOCK -> {
@@ -179,7 +183,9 @@ public final class MentalDominatorCombatService {
                     int ticks = Math.max(6, (int) Math.round(
                             MentalDominatorConfig.value(cfg.containmentDuration)
                                     / (1.0 + Math.sqrt(threat) / 12.0)));
-                    stun(mob, ticks);
+                    int rank=MentalDominatorRules.passiveRanks(profile,"containment_expansion");
+                    stun(mob,ticks,rank>=10);
+                    if(rank>=20)CONTAINMENT_OPENINGS.put(new Link(player.getUUID(),mob.getUUID()),now+ticks+80);
                     particles(world, mob, ParticleTypes.PORTAL, 9);
                 }
                 world.sendParticles(ParticleTypes.ENCHANT, player.getX(), player.getY() + 1.0,
@@ -197,6 +203,10 @@ public final class MentalDominatorCombatService {
         return 1.0 + 0.008 * Math.min(20, MentalDominatorRules.passiveRanks(profile, "shock_echo"));
     }
 
+    static boolean takeContainmentOpening(ServerPlayer owner,Mob target){
+        Long expiry=CONTAINMENT_OPENINGS.remove(new Link(owner.getUUID(),target.getUUID()));
+        return expiry!=null&&expiry>now;
+    }
     public static double suggestionIntrusionFactor(ServerPlayer owner, Mob target) {
         return SUGGESTION_OPENING.getOrDefault(new Link(owner.getUUID(), target.getUUID()), 0L) > now ? 1.12 : 1.0;
     }
@@ -243,10 +253,10 @@ public final class MentalDominatorCombatService {
 
     public static void tick(MinecraftServer server, long tick) {
         if (activeServer != server) {
-            COOLDOWNS.clear();
             ECHOES.clear();
             SUGGESTION_WEAKNESS.clear();
             SUGGESTION_OPENING.clear();
+            CONTAINMENT_OPENINGS.clear();SLOWS.clear();
             STUNS.clear();
             OVERLOADS.clear();
             activeServer = server;
@@ -257,6 +267,10 @@ public final class MentalDominatorCombatService {
             Stun status = stunIt.next().getValue();
             if (status.expires() <= tick || !status.mob().isAlive() || status.mob().isRemoved()) {
                 clearStun(status.mob());
+                if(status.slowAfter()&&status.mob().isAlive()&&!status.mob().isRemoved()){
+                    var speed=status.mob().getAttribute(Attributes.MOVEMENT_SPEED);
+                    if(speed!=null){speed.removeModifier(SLOW);speed.addTransientModifier(new AttributeModifier(SLOW,-.20,AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));SLOWS.put(status.mob().getUUID(),new Slow(status.mob(),tick+30));}
+                }
                 stunIt.remove();
             }
         }
@@ -277,10 +291,9 @@ public final class MentalDominatorCombatService {
         ECHOES.entrySet().removeIf(entry -> entry.getValue().expires() <= tick);
         SUGGESTION_WEAKNESS.entrySet().removeIf(entry -> entry.getValue() <= tick);
         SUGGESTION_OPENING.entrySet().removeIf(entry -> entry.getValue() <= tick);
-        if (tick % 1200L == 0L) {
-            COOLDOWNS.entrySet().removeIf(entry ->
-                    entry.getValue().values().stream().allMatch(expiry -> expiry <= tick));
-        }
+        CONTAINMENT_OPENINGS.entrySet().removeIf(e->e.getValue()<=tick);
+        SLOWS.entrySet().removeIf(e->{var slow=e.getValue();if(slow.expires()>tick&&slow.mob().isAlive()&&!slow.mob().isRemoved())return false;clearSlow(slow.mob());return true;});
+
     }
 
     public static void onMobJoin(Mob mob) {
@@ -290,12 +303,15 @@ public final class MentalDominatorCombatService {
         OVERLOADS.remove(mob.getUUID());
     }
 
+    private static void clearSlow(Mob mob){var speed=mob.getAttribute(Attributes.MOVEMENT_SPEED);if(speed!=null)speed.removeModifier(SLOW);}
     public static void onMobLeave(Mob mob) {
+        if(SLOWS.remove(mob.getUUID())!=null)clearSlow(mob);
         if (STUNS.remove(mob.getUUID()) != null) clearStun(mob);
         if (OVERLOADS.remove(mob.getUUID()) != null) clearOverload(mob);
     }
 
-    private static void stun(Mob mob, int duration) {
+    private static void stun(Mob mob,int duration){stun(mob,duration,false);}
+    private static void stun(Mob mob,int duration,boolean slowAfter){
         if (mob.isNoAi() && !mob.getPersistentData().contains(STUN_TAG)) return;
         if (!mob.getPersistentData().contains(STUN_TAG)) {
             CompoundTag state = new CompoundTag();
@@ -306,7 +322,7 @@ public final class MentalDominatorCombatService {
         mob.getNavigation().stop();
         Stun previous = STUNS.get(mob.getUUID());
         STUNS.put(mob.getUUID(), new Stun(mob,
-                Math.max(now + duration, previous == null ? 0 : previous.expires())));
+                Math.max(now + duration, previous == null ? 0 : previous.expires()),slowAfter||(previous!=null&&previous.slowAfter())));
     }
 
     private static void clearStun(Mob mob) {

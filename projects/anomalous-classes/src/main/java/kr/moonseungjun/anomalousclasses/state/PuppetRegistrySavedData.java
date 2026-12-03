@@ -67,6 +67,10 @@ public final class PuppetRegistrySavedData extends SavedData {
 
     public Optional<Entry> find(UUID id) { return Optional.ofNullable(entries.get(id)); }
 
+    public List<Entry> ownedBy(UUID owner){
+        return entries.values().stream().filter(e->e.location()!=Location.RETIRED&&e.blueprint().ownerId().equals(owner))
+            .sorted(Comparator.comparing(e->e.blueprint().puppetId())).toList();
+    }
     public List<Entry> deployedBy(UUID owner) {
         return entries.values().stream().filter(e -> e.location() == Location.DEPLOYED
                 && e.blueprint().ownerId().equals(owner))

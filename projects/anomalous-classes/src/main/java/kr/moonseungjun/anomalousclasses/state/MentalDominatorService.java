@@ -60,6 +60,7 @@ public final class MentalDominatorService {
         private double progress;
         private boolean active;
         private long startedAt;
+        private boolean containmentOpening;
     }
 
     public static void openManagement(ServerPlayer player) {
@@ -192,6 +193,7 @@ public final class MentalDominatorService {
         channel.target = target.getUUID();
         channel.active = true;
         channel.startedAt = tickCounter;
+        channel.containmentOpening=MentalDominatorCombatService.takeContainmentOpening(player,target);
         tell(player, "message.anomalousclasses.mental.intrusion_started");
     }
 
@@ -205,6 +207,7 @@ public final class MentalDominatorService {
             tickCounter = 0L;
         }
         tickCounter++;
+        MentalCooperationService.tick(server);
         tickChannels(server);
         if (tickCounter % TICKS_PER_SECOND == 0L) tickResources(server);
         MentalDominatorCombatService.tick(server, tickCounter);
@@ -255,6 +258,7 @@ public final class MentalDominatorService {
                     * MentalDominatorCombatService.echoMultiplier(player, target,
                     ClassProfileSavedData.get(server).profile(player.getUUID()))
                     * MentalDominatorCombatService.suggestionIntrusionFactor(player, target)
+                    * (channel.containmentOpening && tickCounter-channel.startedAt<40?1.10:1.0)
                     * MentalDominatorRules.intrusionMilestoneFactor(
                         ClassProfileSavedData.get(server).profile(player.getUUID()),
                         tickCounter - channel.startedAt, healthRatio, channel.progress, threat)
@@ -290,7 +294,9 @@ public final class MentalDominatorService {
 
             List<MentalDominatorSavedData.ControlledRecord> loaded = loadedOwned(server, data, player.getUUID());
             int level = profile.progress(ClassId.MENTAL_DOMINATOR).level();
-            double upkeep = upkeepFor(loaded, level, profile);
+            int bondRank=MentalDominatorRules.passiveRanks(profile,"mental_bond");
+            if(bondRank>=30&&!loaded.isEmpty())state.tryCrisis(server.overworld().getGameTime(),state.psyche()<maxPsyche*.15);
+            double upkeep=upkeepFor(loaded,level,profile,player);
             double regeneration = channelActive(player.getUUID()) ? 0.0
                     : MentalDominatorRules.regenerationPerSecond(level);
             double availableAfterTick = state.psyche() + regeneration - upkeep;
@@ -304,7 +310,7 @@ public final class MentalDominatorService {
                     if (availableAfterTick >= -1.0e-8) break;
                     releaseOrDefer(server, data, record);
                     loaded.remove(record);
-                    upkeep = upkeepFor(loaded, level, profile);
+                    upkeep = upkeepFor(loaded,level,profile,player);
                     availableAfterTick = state.psyche() + regeneration - upkeep;
                 }
             }
@@ -332,20 +338,24 @@ public final class MentalDominatorService {
         }
     }
 
-    private static double upkeepFor(List<MentalDominatorSavedData.ControlledRecord> records, int level,
-                                    PlayerClassProfile profile) {
+    private static double upkeepFor(List<MentalDominatorSavedData.ControlledRecord> records,int level,PlayerClassProfile profile,ServerPlayer player){
         if (records.isEmpty()) return 0.0;
         double total = 0.0;
         var strongest = records.stream().max(Comparator
                 .comparingDouble(MentalDominatorSavedData.ControlledRecord::threat)
                 .thenComparing(MentalDominatorSavedData.ControlledRecord::entityId)).orElse(null);
         for (MentalDominatorSavedData.ControlledRecord record : records) {
-            total += MentalDominatorRules.maintenancePerSecond(record.threat(), level, profile)
-                    * MentalDominatorCombatService.upkeepMultiplier(record.entityId())
-                    * MentalDominatorRules.bondMilestoneFactor(profile,
-                            record.command() == MentalDominatorSavedData.CommandMode.STAY, record == strongest);
+            total+=individualUpkeep(record,level,profile,player,record==strongest);
         }
-        return total + MentalDominatorRules.groupMaintenancePerSecond(records.size(), profile);
+        double all=total+MentalDominatorRules.groupMaintenancePerSecond(records.size(),profile);
+        var state=MentalDominatorSavedData.get(player.getServer()).player(player.getUUID());
+        return MentalDominatorRules.passiveRanks(profile,"mental_bond")>=30&&state.crisisActive(player.getServer().overworld().getGameTime())?all*.8:all;
+    }
+    private static double individualUpkeep(MentalDominatorSavedData.ControlledRecord record,int level,PlayerClassProfile profile,ServerPlayer player,boolean strongest){
+        var server=player.getServer();Mob mob=loadedMob(server,record.entityId());
+        boolean staying=record.command()==MentalDominatorSavedData.CommandMode.STAY&&mob!=null&&mob.getTarget()==null&&mob.getNavigation().isDone();
+        boolean rested=MentalDominatorRules.passiveRanks(profile,"mental_bond")>=10&&MentalCooperationService.resting(server,player.getUUID())&&MentalCooperationService.resting(server,record.entityId());
+        return MentalDominatorRules.maintenancePerSecond(record.threat(),level,profile)*MentalDominatorCombatService.upkeepMultiplier(record.entityId())*MentalDominatorRules.bondMilestoneFactor(profile,staying,strongest)*(rested?.92:1.0);
     }
 
     private static List<MentalDominatorSavedData.ControlledRecord> loadedOwned(MinecraftServer server,
@@ -482,10 +492,12 @@ public final class MentalDominatorService {
     }
 
     public static void onLivingDeath(LivingDeathEvent event) {
+        if(event.isCanceled())return;
         LivingEntity entity = event.getEntity();
         if (entity.level().isClientSide() || entity.level().getServer() == null) return;
         if (entity instanceof ServerPlayer player) {
             CHANNELS.remove(player.getUUID());
+            MentalCooperationService.clearOwner(player.getUUID());
             suspendOwner(player);
         }
         if (entity instanceof Mob mob) {
@@ -514,6 +526,7 @@ public final class MentalDominatorService {
     }
 
     public static void onLivingDamagePost(LivingDamageEvent.Post event) {
+        MentalCooperationService.onPost(event);
         LivingEntity entity = event.getEntity();
         if (entity instanceof ServerPlayer player && player.getServer() != null
                 && event.getNewDamage() > 0 && isMental(player)) {
@@ -537,6 +550,7 @@ public final class MentalDominatorService {
         MentalDominatorSavedData data = MentalDominatorSavedData.get(event.getEntity().level().getServer());
         Entity attacker = event.getSource().getEntity();
         if (attacker == null) return;
+        MentalCooperationService.onPre(event);
         if (event.getEntity() instanceof ServerPlayer victimPlayer)
             MentalDominatorCombatService.applySuggestionWeakness(event, victimPlayer, attacker);
         if (event.getEntity() instanceof Player victim) {
@@ -601,6 +615,7 @@ public final class MentalDominatorService {
         if (entity instanceof ServerPlayer player) {
             stopChannel(player);
             CHANNELS.remove(player.getUUID());
+            MentalCooperationService.clearOwner(player.getUUID());
             suspendOwner(player);
         }
     }
@@ -613,6 +628,7 @@ public final class MentalDominatorService {
         if (previous != ClassId.MENTAL_DOMINATOR || target == ClassId.MENTAL_DOMINATOR) return true;
         stopChannel(player);
         CHANNELS.remove(player.getUUID());
+        MentalCooperationService.clearOwner(player.getUUID());
         MentalDominatorSavedData data = MentalDominatorSavedData.get(player.getServer());
         for (MentalDominatorSavedData.ControlledRecord record : data.controlledBy(player.getUUID())) {
             if (record.linkState() == MentalDominatorSavedData.LinkState.ACTIVE) releaseOrDefer(player.getServer(), data, record);
@@ -858,7 +874,7 @@ public final class MentalDominatorService {
     static boolean isValidCombatTarget(ServerPlayer owner, LivingEntity target, boolean allowPlayers) {
         if (owner == null || owner.getServer() == null || target == null || !target.isAlive()
                 || target == owner || target.level() != owner.level()) return false;
-        if (owner.isAlliedTo(target)) return false;
+        if (ClassCombatAuthority.allied(owner,target) || ClassCombatAuthority.blocks(owner.getServer(),owner,target)) return false;
         if (target instanceof Player) {
             if (!allowPlayers || !owner.getServer().isPvpAllowed()) return false;
         }
@@ -922,8 +938,9 @@ public final class MentalDominatorService {
         List<MentalDominatorSavedData.ControlledRecord> records = data.controlledBy(player.getUUID()).stream()
                 .filter(record -> record.linkState() == MentalDominatorSavedData.LinkState.ACTIVE).toList();
         List<MentalDominatorStatePayload.MobView> views = new ArrayList<>(records.size());
-        double upkeep = 0.0;
-        int loadedCount = 0;
+        var loaded=loadedOwned(server,data,player.getUUID());
+        var strongest=loaded.stream().max(Comparator.comparingDouble(MentalDominatorSavedData.ControlledRecord::threat).thenComparing(MentalDominatorSavedData.ControlledRecord::entityId)).orElse(null);
+        double upkeep=upkeepFor(loaded,level,profile,player);
         for (MentalDominatorSavedData.ControlledRecord record : records) {
             Mob entity = loadedMob(server, record.entityId());
             boolean live = entity != null && entity.isAlive();
@@ -938,14 +955,12 @@ public final class MentalDominatorService {
                 name = entity.hasCustomName() ? entity.getCustomName().getString() : "";
                 dimension = entity.level().dimension().location().toString();
                 x = entity.blockPosition().getX(); y = entity.blockPosition().getY(); z = entity.blockPosition().getZ();
-                upkeep += mobUpkeep * MentalDominatorCombatService.upkeepMultiplier(record.entityId());
-                loadedCount++;
+                mobUpkeep=individualUpkeep(record,level,profile,player,record==strongest);
             }
             views.add(new MentalDominatorStatePayload.MobView(record.entityId().toString(), name, record.entityType(),
                     record.command().ordinal(), status, record.allowPlayerDamage(), live, health, maxHealth,
                     mobUpkeep, dimension, x, y, z));
         }
-        if (loadedCount > 0) upkeep += MentalDominatorRules.groupMaintenancePerSecond(loadedCount, profile);
         List<String> codex = data.player(player.getUUID()).codex().stream().sorted().toList();
         ClassNetwork.sendToPlayer(player, new MentalDominatorStatePayload(ProfileStatePayload.from(player, profile, active),
                 state.psyche(), maximum, upkeep, records.size(), MentalDominatorRules.maxControlled(level, profile),

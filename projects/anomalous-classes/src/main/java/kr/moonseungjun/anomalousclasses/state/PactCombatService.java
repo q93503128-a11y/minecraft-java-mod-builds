@@ -82,6 +82,17 @@ public final class PactCombatService {
         }
         return slots;
     }
+    public static net.minecraft.nbt.CompoundTag managementSlots(ServerPlayer player){
+        var out=new net.minecraft.nbt.CompoundTag();var rows=new net.minecraft.nbt.ListTag();List<Slot> all=slots(player);
+        int page=Math.min(battle(player).page,Math.max(0,(all.size()-1)/6));
+        out.putInt("page",page);out.putInt("pages",(all.size()+5)/6);
+        for(int i=0;i<all.size();i++){
+            var s=all.get(i);var row=new net.minecraft.nbt.CompoundTag();row.putString("patron",s.patron().id());row.putString("ability",s.spell().id());
+            row.putInt("page",i/6);row.putInt("slot",i%6);row.putInt("cooldownSeconds",s.spell().cooldownSeconds());
+            row.putLong("readyAt",PactSavedData.get(player.getServer()).player(player.getUUID()).readyAt(s.patron().id()+":"+s.spell().id()));rows.add(row);
+        }
+        out.put("slots",rows);return out;
+    }
     public static void input(ServerPlayer player, int action) {
         if (!PactService.isPact(player) || action < 0 || action > 6) return;
         Battle state = battle(player);

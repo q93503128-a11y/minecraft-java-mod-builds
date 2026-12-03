@@ -79,6 +79,9 @@ public final class MentalDominatorRulesVerifier {
             MentalDominatorSavedData data = new MentalDominatorSavedData();
             data.player(owner).setPsyche(37.5);
             data.player(owner).setInitialized(true);
+            data.player(owner).setSpellReady(2,600);
+            data.player(owner).tryCrisis(100,true);
+            check(data.player(owner).crisisActive(159)&&!data.player(owner).crisisActive(160),"finite crisis");
             check(data.player(owner).consumeFocusGuard(100), "first focus guard");
             check(!data.player(owner).consumeFocusGuard(101), "focus guard cannot spam");
             data.put(new MentalDominatorSavedData.ControlledRecord(controlledId, owner, "minecraft:zombie", "",
@@ -102,6 +105,9 @@ public final class MentalDominatorRulesVerifier {
                     && restored.controlled(releasedId).linkState() == MentalDominatorSavedData.LinkState.RELEASE_PENDING,
                     "release pending survives restart until original entity reload");
             check(close(restored.player(owner).psyche(), 37.5), "psyche persists");
+            check(restored.player(owner).spellReady(2)==600&&restored.player(owner).crisisActive(159),"saved timers");
+            restored.player(owner).tryCrisis(200,true);
+            check(!restored.player(owner).crisisActive(200),"crisis cooldown persisted");
             check(!restored.player(owner).consumeFocusGuard(459)
                     && restored.player(owner).consumeFocusGuard(460), "focus guard cooldown persists");
             check(restored.wasReleased(releasedId), "release tombstone persists");
