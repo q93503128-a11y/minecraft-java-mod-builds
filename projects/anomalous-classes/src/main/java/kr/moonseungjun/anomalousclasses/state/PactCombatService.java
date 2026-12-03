@@ -34,7 +34,7 @@ public final class PactCombatService {
     private static MinecraftServer activeServer;
     private static final Map<UUID, Battle> BATTLES = new HashMap<>();
     private record TimedHit(Mob target, long due) {}
-    private record Ward(UUID owner, UUID protectedId, long until, double factor) {}
+    private record Ward(UUID owner, UUID protectedId, long until, double cap) {}
     private static final class Battle {
         int page;
         String lastActivePatron;
@@ -231,7 +231,7 @@ public final class PactCombatService {
                     }
                 }
                 state.ward=new Ward(owner.getUUID(),target.getUUID(),now+120,
-                        activePower(owner,patron,1.0) / Math.max(.0001,power(owner,patron,1.0)));
+                        activePower(owner,patron,10.0));
                 return true;
             }
             case "ashen_strike" -> {
@@ -394,7 +394,8 @@ public final class PactCombatService {
             var source=event.getSource().getEntity();
             if (source==owner || source!=null&&owner.isAlliedTo(source)) continue;
             float before=event.getNewDamage();
-            float reduction=(float)Math.min(before,Math.min(10F,before*(.35F+.05F*depth(owner,"isael")))*ward.factor());
+            float reduction=(float)PactPassiveRules.wardReduction(before,
+                    .35 + .05 * depth(owner,"isael"), ward.cap());
             if (reduction<=0) continue;
             event.setNewDamage(Math.max(0,before-reduction));
             state.ward=null;

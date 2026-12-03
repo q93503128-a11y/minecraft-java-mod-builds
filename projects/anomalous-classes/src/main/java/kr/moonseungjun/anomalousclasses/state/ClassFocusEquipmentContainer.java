@@ -113,6 +113,9 @@ public final class ClassFocusEquipmentContainer implements Container {
         ClassProfileSavedData data = saved();
         if (data != null && data.profile(owner.getUUID()).equipFocus(focus)) {
             data.setDirty();
+            // The real inventory slot is the primary equipment path; apply the
+            // same permanent blessing refresh as the older management action.
+            PactBlessingService.apply(owner);
         }
     }
 }

@@ -109,7 +109,7 @@ public final class PactBlessingService {
             add(player, SPEED, Attributes.MOVEMENT_SPEED, combined(state,"speed",profile) * focus,
                     AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
             add(player, KNOCKBACK, Attributes.KNOCKBACK_RESISTANCE,
-                    combined(state,"knockback",profile), AttributeModifier.Operation.ADD_VALUE);
+                    combined(state,"knockback",profile) * focus, AttributeModifier.Operation.ADD_VALUE);
         }
         if (oldMax > 0 && player.isAlive()) {
             float ratio = Math.clamp(oldHp / oldMax, 0, 1);

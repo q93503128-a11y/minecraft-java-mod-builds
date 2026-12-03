@@ -25,6 +25,12 @@ public final class PactPassiveRulesVerifier {
         same(1.15,PactPassiveRules.directFactor(100));
         same(.48875,.425*PactPassiveRules.attackFactor(30));
         same(0,PactPassiveRules.rank(null,"power_condensation"));
+        same(3.5,PactPassiveRules.wardReduction(10,.35,10));
+        same(3.5,PactPassiveRules.wardReduction(10,.35,14));
+        same(10,PactPassiveRules.wardReduction(100,.35,10));
+        same(14,PactPassiveRules.wardReduction(100,.35,14));
+        same(0,PactPassiveRules.wardReduction(100,.35,0));
+        same(0,PactPassiveRules.wardReduction(-1,.35,14));
         if(PactPassiveRules.wovenWindow(30)<=PactPassiveRules.wovenWindow(1)
                 || PactPassiveRules.dualWindow(30)<=PactPassiveRules.dualWindow(1))
             throw new AssertionError("Milestone windows");

@@ -28,6 +28,12 @@ public final class PactPassiveRules {
     public static double deepenedBlessing(double baseFactor, int rank) {
         return baseFactor + Math.max(0, baseFactor - 1) * .005 * clampRank(rank);
     }
+    /** Scale the flat protection cap, not the original percentage of incoming damage. */
+    public static double wardReduction(double incoming, double fraction, double cap) {
+        if (!Double.isFinite(incoming) || !Double.isFinite(fraction) || !Double.isFinite(cap)
+                || incoming <= 0 || fraction <= 0 || cap <= 0) return 0;
+        return Math.min(cap, incoming * Math.min(1, fraction));
+    }
     public static double dualFactor(int rank, boolean distinctRecentContract) {
         return distinctRecentContract ? 1 + .004 * clampRank(rank) : 1;
     }
