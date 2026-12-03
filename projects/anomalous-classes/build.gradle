@@ -111,6 +111,17 @@ tasks.register('verifyGraphSkillTreeRuntime', Exec) {
     }
 }
 
+tasks.register('verifyIntegratedCore', Exec) {
+    group = 'verification'
+    description = 'Six-class SavedData, independent progression, ownership rule and management codec regression.'
+    dependsOn tasks.named('classes')
+    doFirst {
+        commandLine 'java', '-cp', sourceSets.main.runtimeClasspath.asPath,
+                file('tools/IntegratedCoreVerifier.java').absolutePath
+    }
+}
+tasks.named('check') { dependsOn tasks.named('verifyIntegratedCore') }
+
 tasks.register('verifyMentalDominatorRules', Exec) {
     group = 'verification'
     description = 'Checks Mental Dominator candidate resource math, focus effects, and skill-rank wiring.'

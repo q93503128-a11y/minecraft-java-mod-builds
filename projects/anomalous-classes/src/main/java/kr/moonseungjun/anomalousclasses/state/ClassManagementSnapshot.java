@@ -25,6 +25,9 @@ public final class ClassManagementSnapshot{
                         for(var world:server.getAllLevels()){
                             if(world.getEntity(b.puppetId()) instanceof PuppetEntity live&&live.revision()==e.revision()){
                                 row.putBoolean("loaded",true);row.putFloat("health",live.getHealth());row.putFloat("maximumHealth",live.getMaxHealth());
+                                row.putBoolean("canRecall",live.level()==player.level()&&live.isAlive()
+                                    &&live.distanceToSqr(player)<=64&&!CombatTracker.isLocked(player)
+                                    &&player.getInventory().getFreeSlot()>=0);
                                 row.putString("dimension",world.dimension().location().toString());row.putDouble("x",live.getX());row.putDouble("y",live.getY());row.putDouble("z",live.getZ());break;
                             }
                         }

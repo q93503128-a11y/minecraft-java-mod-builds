@@ -40,7 +40,9 @@ public final class ClassManagementScreen extends Screen {
     public CompoundTag serverSnapshot(){return serverSnapshot.copy();}
     public boolean matches(ProfileStatePayload state){return profile.classIndex()==state.classIndex();}
     public void apply(ProfileStatePayload updated,CompoundTag snapshot){
+        int oldPage=serverPage();
         this.profile=updated;this.serverSnapshot=snapshot.copy();pending=false;pendingTicks=0;
+        if(oldPage!=serverPage())offset=0;
         status=snapshot.getInt("result")==2?tr("rejected"):Component.empty();
         selected=-1;rebuild();offset=Math.min(offset,Math.max(0,rows.size()-visibleRows));refreshButtons();
     }
@@ -66,7 +68,7 @@ public final class ClassManagementScreen extends Screen {
                     Component location=tr("location_"+lower(row.getString("location")));
                     Component detail=tr("puppet_detail",frame,core,location,number(row.getDouble("healthRatio")*100));
                     if(row.getBoolean("loaded"))detail=Component.empty().append(detail).append("  ").append(tr("hp",number(row.getFloat("health")),number(row.getFloat("maximumHealth"))));
-                    boolean canRecall=row.getString("location").equals("DEPLOYED")&&row.getBoolean("loaded")&&row.hasUUID("puppet");
+                    boolean canRecall=row.getString("location").equals("DEPLOYED")&&row.getBoolean("canRecall")&&row.hasUUID("puppet");
                     rows.add(new Row(device,detail,canRecall?1:-1,canRecall?row.getUUID("puppet"):NONE,row.getInt("revision"),"",tr("recall")));
                 }
             }

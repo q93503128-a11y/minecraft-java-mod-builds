@@ -39,7 +39,8 @@ public final class ClassCombatAuthority {
         if(a.id()==null||b.id()==null)return true;
         var pa=server.getPlayerList().getPlayer(a.id());var pb=server.getPlayerList().getPlayer(b.id());
         return blockedOwners(server.isPvpAllowed(),a.id().equals(b.id()),
-          pa!=null&&pb!=null&&(pa.isAlliedTo(pb)||pb.isAlliedTo(pa)),pa!=null&&pb!=null);
+          pa!=null&&pb!=null&&(pa.isAlliedTo(pb)||pb.isAlliedTo(pa)),pa!=null&&pb!=null)
+          || (victim instanceof ServerPlayer target && a.classUnit() && !canAttackPlayer(pa,target));
     }
     /** Explicit hostile player targeting, never possession or automatic neutral-player hunting. */
     public static boolean canAttackPlayer(ServerPlayer owner,Entity entity){

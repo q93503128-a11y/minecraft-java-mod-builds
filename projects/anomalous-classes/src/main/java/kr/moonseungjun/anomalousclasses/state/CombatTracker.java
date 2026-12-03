@@ -24,7 +24,10 @@ public final class CombatTracker{
     }
     public static boolean isLocked(ServerPlayer player){
         if(player==null||player.getServer()==null)return false;
-        long remain=ClassProfileSavedData.get(player.getServer()).profile(player.getUUID()).combatUntil()-player.getServer().overworld().getGameTime();
-        return remain>0&&remain<=COMBAT_CLEAR_TICKS;
+        return isLockedAt(ClassProfileSavedData.get(player.getServer()).profile(player.getUUID()).combatUntil(),
+                player.getServer().overworld().getGameTime());
+    }
+    public static boolean isLockedAt(long until,long now){
+        return now>=0 && until>now && until-now<=COMBAT_CLEAR_TICKS;
     }
 }

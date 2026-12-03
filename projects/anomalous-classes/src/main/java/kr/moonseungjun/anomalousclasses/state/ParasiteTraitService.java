@@ -261,8 +261,9 @@ public final class ParasiteTraitService {
 
     /** Shared hostile/friendly authorization for inherited bursts and host melee. */
     static boolean canHit(ServerPlayer owner, LivingEntity target) {
-        if (owner.isAlliedTo(target)) return false;
-        if (target instanceof Player && !owner.getServer().isPvpAllowed()) return false;
+        if (ClassCombatAuthority.allied(owner,target)
+                || ClassCombatAuthority.blocks(owner.getServer(),owner,target)) return false;
+        if (target instanceof Player && !ClassCombatAuthority.canAttackPlayer(owner,target)) return false;
         if (target instanceof TamableAnimal tame && tame.isTame()) return false;
         if (target instanceof AbstractHorse horse && horse.isTamed()) return false;
         if (target instanceof PuppetEntity puppet) {

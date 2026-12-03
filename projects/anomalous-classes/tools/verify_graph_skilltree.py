@@ -249,7 +249,6 @@ def check_migration_and_purchase(old: dict[str, list[dict]]) -> None:
         fail("legacy migration is missing atomic conversion/conservation checks")
     if not all(term in service for term in ("expectedRevision", "canPurchase", "CombatTracker.isLocked", "savedData.setDirty")):
         fail("server transaction does not enforce revision, path, reset lock, or persistence")
-    import re
     server_versions = re.findall(r'event\.registrar\("(\d+)"\)', server_network)
     client_versions = re.findall(r'event\.registrar\("(\d+)"\)', client_network)
     if len(server_versions) != 1 or server_versions != client_versions or int(server_versions[0]) < 3:
