@@ -30,6 +30,17 @@ def main():
     check(recipe["type"] == "minecraft:crafting_shaped", "workbench recipe type")
     check(recipe["result"] == {"id": "anomalousclasses:puppet_workbench", "count": 1},
           "workbench recipe output")
+    # NeoForge/Minecraft 1.21.1 Ingredient requires an object, not a bare ID.
+    expected_key = {
+        "P": {"item": "minecraft:oak_planks"},
+        "S": {"item": "minecraft:stick"},
+        "C": {"item": "minecraft:copper_ingot"},
+        "T": {"item": "minecraft:string"},
+        "W": {"item": "minecraft:crafting_table"},
+    }
+    check(recipe.get("key") == expected_key,
+          "workbench ingredients must use 1.21.1 item objects and preserve the approved materials")
+    check(recipe.get("pattern") == ["PPP", "SCS", "TWT"], "workbench recipe pattern")
     symbols = Counter("".join(recipe["pattern"]))
     check(dict(symbols) == {"P": 3, "S": 2, "C": 1, "T": 2, "W": 1},
           "workbench ingredients must occupy nine crafting cells")

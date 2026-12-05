@@ -1,5 +1,12 @@
 # 이능 직업 서바이벌 (working title)
 
+## 2026-12-05 제작법 로드 오류 후속
+- 이전 외부 서버 성공 기록에는 `anomalousclasses:puppet_workbench` 레시피 파싱 실패가 포함되어 있었다. 서버 부팅/외부 몹 등록 성공은 레시피 로드 성공을 뜻하지 않는다.
+- 1.21.1 Ingredient 형식에 맞게 작업대 재료를 단일 item 객체로 수정하고, 기존 제작 재료·수량·배치·출력 ID는 그대로 유지한다. 기존 자산 검증기에 정확한 재료 형식·배치 검사를 추가했다.
+- 외부 서버 smoke 검사에서 자체 네임스페이스의 명시적인 리소스 파싱/로드 오류를 실패로 처리하고, 서버 부팅과 전체 검증 결과를 별도로 기록한다. 이 검사는 모든 런타임 오류의 부재를 보장하지 않는다.
+- `artifacts/anomalous-classes-0.1.0-alpha.1.jar`는 2026-11-14의 역사적 산출물이며 최신 main 실행용 JAR로 사용하지 않는다. 최신 검증 CI 산출물을 사용한다. 공용 BUILD_STANDARD에 따라 바이너리를 반복 커밋하지 않는다.
+- 이번 수정의 실제 서버/빌드 결과는 새 CI 실행 결과 확인 전까지 미확인이다. 클라이언트·플레이·멀티플레이 미검증.
+
 ## 최종 통합 감사 결과 (2026-12-03)
 - 최신 소스 기준 `973c6229616e7ae1422dc45349a6adcc36ab30b4`; 직전 `0402831`과 production Java/resources 동일, 변경은 IntegratedCoreVerifier의 NBT Tag import만.
 - [전체 자동 검사](https://github.com/q93503128-a11y/minecraft-java-mod-builds/actions/runs/47073382111): SUCCESS; build/libs/anomalous-classes-0.1.0-alpha.1.jar (32432169 bytes, 292 classes). [JAR/SHA-256](https://github.com/q93503128-a11y/minecraft-java-mod-builds/actions/runs/47073382111/artifacts/15703105986) (artifact expires 2026-12-17T09:11:39Z).

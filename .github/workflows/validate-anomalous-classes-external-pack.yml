@@ -111,6 +111,19 @@ jobs:
                       success = False
           lines = logfile.read_text(encoding="utf-8", errors="replace").splitlines()
           print("\n".join(lines[-140:]))
+          server_boot_completed = success
+          # A server can reach Done after dropping an invalid datapack resource.
+          # Fail on explicit parse/load errors belonging to this project's namespace.
+          resource_failure = re.compile(
+              r"parsing error|(?:could not|couldn't|failed to|unable to) (?:parse|load|read)|error (?:parsing|loading|reading)",
+              re.IGNORECASE)
+          own_namespace = re.compile(r"anomalousclasses[:/\\]", re.IGNORECASE)
+          resource_errors = [line for line in lines
+                             if resource_failure.search(line) and own_namespace.search(line)]
+          for line in resource_errors:
+              print(f"FAILED: Anomalous Classes resource load: {line}")
+          if resource_errors:
+              success = False
           for jar in sorted((work / "mods").glob("*.jar")):
               if f'Found mod file "{jar.name}"' not in "\n".join(lines):
                   print(f"FAILED: NeoForge did not discover {jar.name}")
@@ -147,14 +160,13 @@ jobs:
               "registered_external_entities": audit,
               "namespaces": namespaces,
               "mod_jar_count": len(list((work / "mods").glob("*.jar"))),
-              "server_boot_completed": success,
+              "server_boot_completed": server_boot_completed,
+              "resource_load_errors": resource_errors,
               "not_verified": ["player-controlled movement", "native boss scripting",
                                "client rendering", "multiplayer behavior"],
           }
           out = pathlib.Path(os.environ["RUNNER_TEMP"]) / "anomalous-pack-out"
           out.mkdir(parents=True, exist_ok=True)
-          (out / "EXTERNAL_ENTITY_REGISTRY_AUDIT.json").write_text(
-              json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
           print(f"REGISTERED EXTERNAL ENTITY TYPES: {len(audit)}")
           for record in audit:
               if record.get("mob") == "true":
@@ -199,7 +211,11 @@ jobs:
               success = False
           print(f"SERVER-REQUIRED MOD DISCOVERY: {len(list((work / 'mods').glob('*.jar')))} checked")
           print(f"IN CONTROL DEFAULT RULES VERIFIED: {areas.is_file()}")
-          print(f"DEDICATED SERVER BOOT VERIFIED: {success}")
+          report["validation_passed"] = success
+          (out / "EXTERNAL_ENTITY_REGISTRY_AUDIT.json").write_text(
+              json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+          print(f"DEDICATED SERVER BOOT COMPLETED: {server_boot_completed}")
+          print(f"EXTERNAL PACK VALIDATION PASSED: {success}")
           if not success:
               sys.exit(1)
           PY
