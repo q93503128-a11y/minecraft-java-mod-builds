@@ -1,6 +1,8 @@
 package kr.moonseungjun.anomalousclasses.state;
 
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Comparator;
 import java.util.Map;
@@ -111,6 +113,38 @@ public final class PuppetRegistrySavedData extends SavedData {
     public Optional<Entry> recall(UUID owner, UUID id, int expectedRevision,
                                   PuppetBlueprint snapshot) {
         return transition(owner, id, expectedRevision, Location.DEPLOYED, Location.STORED, snapshot);
+    }
+
+    /**
+     * Server-thread batch CAS for class change. Validate every deployed identity
+     * before modifying any entry or hold. Only HP/recovery may differ from the
+     * existing construction. This is not a cross-file crash transaction.
+     */
+    public boolean recallAllForClassChange(UUID owner, List<Entry> snapshots) {
+        if (owner == null || snapshots == null
+                || snapshots.size() != deployedCount(owner)) return false;
+        Set<UUID> seen = new HashSet<>();
+        Map<UUID, Entry> replacements = new HashMap<>();
+        for (Entry planned : snapshots) {
+            if (planned == null || planned.location() != Location.DEPLOYED) return false;
+            PuppetBlueprint snapshot = planned.blueprint();
+            UUID id = snapshot.puppetId();
+            Entry current = entries.get(id);
+            if (!seen.add(id) || current == null || current.location() != Location.DEPLOYED
+                    || current.revision() != planned.revision()
+                    || current.revision() == Integer.MAX_VALUE
+                    || !current.blueprint().ownerId().equals(owner)
+                    || snapshot.healthRatio() <= 0
+                    || !current.blueprint().withCondition(snapshot.healthRatio(),
+                            snapshot.nextAttackTick()).equals(snapshot)) return false;
+            replacements.put(id, new Entry(snapshot, Location.STORED, current.revision() + 1));
+        }
+        if (!replacements.isEmpty()) {
+            entries.putAll(replacements);
+            replacements.keySet().forEach(holds::remove);
+            setDirty();
+        }
+        return true;
     }
 
     public Optional<Entry> breakPuppet(UUID owner, UUID id, int expectedRevision,

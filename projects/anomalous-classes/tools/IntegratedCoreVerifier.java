@@ -55,6 +55,7 @@ public final class IntegratedCoreVerifier {
         ledger=reload(ledger,PuppetRegistrySavedData.class);
         check(ledger.ownedBy(a).size()==1&&ledger.ownedBy(b).isEmpty()&&ledger.recall(b,puppetId,2,blueprint).isEmpty()
             &&ledger.recall(a,puppetId,1,blueprint).isEmpty()&&ledger.recall(a,puppetId,2,blueprint).isPresent(),"puppet ownership/revision after reload");
+        verifyPuppetBatchRecall(a,b,blueprint);
         PuppetAbilitySavedData abilities=new PuppetAbilitySavedData();
         check(abilities.consumeSurvival(a,100),"survival timestamp");
         abilities=reload(abilities,PuppetAbilitySavedData.class);
@@ -114,6 +115,41 @@ public final class IntegratedCoreVerifier {
         verifyStress();
         System.out.println("PASS: six-class independent growth, ownership and cooldown SavedData, 16 relationship cases, placed XP blocks and six management codecs");
     }
+    private static void verifyPuppetBatchRecall(UUID owner, UUID other, PuppetBlueprint first) throws Exception {
+        var ledger = new PuppetRegistrySavedData();
+        var second = new PuppetBlueprint(UUID.randomUUID(), owner, first.frame(), first.device(),
+                first.core(), first.size(), .8, 200, first.materialLedger());
+        for (var bp : List.of(first, second)) {
+            check(ledger.registerCrafted(bp) && ledger.deploy(owner,bp.puppetId(),1).isPresent(),
+                    "batch fixture deployed");
+            check(ledger.setHold(owner,bp.puppetId(),2,
+                    new PuppetRegistrySavedData.HoldPosition("minecraft:overworld",0,64,0)), "batch hold");
+        }
+        var one = new PuppetRegistrySavedData.Entry(first.withCondition(.3,350),
+                PuppetRegistrySavedData.Location.DEPLOYED,2);
+        var two = new PuppetRegistrySavedData.Entry(second.withCondition(.6,400),
+                PuppetRegistrySavedData.Location.DEPLOYED,2);
+        var stale = new PuppetRegistrySavedData.Entry(two.blueprint(),two.location(),1);
+        var before = ledger.save(new CompoundTag(),RegistryAccess.EMPTY);
+        check(!ledger.recallAllForClassChange(owner,List.of(one,stale)), "stale second entry rejects entire batch");
+        check(!ledger.recallAllForClassChange(owner,List.of(one,one)), "duplicate identity rejects batch");
+        check(!ledger.recallAllForClassChange(owner,List.of(one)), "partial batch rejected");
+        check(!ledger.recallAllForClassChange(other,List.of(one,two)), "wrong owner rejected");
+        check(ledger.save(new CompoundTag(),RegistryAccess.EMPTY).equals(before), "failed batch leaves ledger and holds intact");
+        check(ledger.recallAllForClassChange(owner,List.of(one,two)), "valid batch committed");
+        ledger=reload(ledger,PuppetRegistrySavedData.class);
+        for (var planned : List.of(one,two)) {
+            var id=planned.blueprint().puppetId();
+            var stored=ledger.find(id).orElseThrow();
+            check(stored.location()==PuppetRegistrySavedData.Location.STORED && stored.revision()==3
+                    && stored.blueprint().equals(planned.blueprint()) && ledger.hold(id).isEmpty(),
+                    "batch preserves identity, material ledger, damage and recovery after reload");
+            check(ledger.deploy(owner,id,2).isEmpty(), "old revision cannot redeploy");
+        }
+        check(!ledger.recallAllForClassChange(owner,List.of(one,two)), "replayed batch rejected");
+        check(ledger.deployedCount(owner)==0, "no deployed identity after batch");
+    }
+
     // Deterministic, production-math stress rather than a separate simulation.
     private static void verifyStress() throws Exception{
         Random random=new Random(20261203);

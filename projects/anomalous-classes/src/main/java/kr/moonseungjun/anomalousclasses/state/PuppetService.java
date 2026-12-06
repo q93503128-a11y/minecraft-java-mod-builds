@@ -101,27 +101,42 @@ public final class PuppetService {
         if (previous != ClassId.PUPPETEER) return true;
         PuppetRegistrySavedData registry = PuppetRegistrySavedData.get(player.getServer());
         List<PuppetRegistrySavedData.Entry> deployed = registry.deployedBy(player.getUUID());
-        int empty = 0;
-        for (int slot=0;slot<36;slot++) if(player.getInventory().getItem(slot).isEmpty()) empty++;
-        if (empty < deployed.size()) {
+        Inventory inventory = player.getInventory();
+        List<Integer> slots = new ArrayList<>();
+        for (int slot = 0; slot < 36; slot++) {
+            if (inventory.getItem(slot).isEmpty()) slots.add(slot);
+        }
+        if (slots.size() < deployed.size()) {
             message(player, "message.anomalousclasses.puppet.no_space_class_change");
             return false;
         }
-        // Capture live HP/attack recovery before transferring exclusive ownership to items.
+        // Prepare every snapshot and item before the ledger is changed. No
+        // inventory, hold, or entity mutation is allowed on a failed preflight.
+        List<PuppetRegistrySavedData.Entry> snapshots = new ArrayList<>();
+        List<PuppetEntity> loaded = new ArrayList<>();
+        List<ItemStack> items = new ArrayList<>();
         for (var entry : deployed) {
+            if (entry.revision() == Integer.MAX_VALUE) return false;
             PuppetEntity entity = loadedPuppet(player, entry.blueprint().puppetId());
-            if (entity != null && entity.revision() == entry.revision()) entity.syncSnapshot();
+            if (entity != null && (!entry.blueprint().puppetId().equals(entity.puppetId())
+                    || !player.getUUID().equals(entity.puppetOwner()))) return false;
+            boolean current = entity != null && entity.revision() == entry.revision();
+            if (current && !entity.isAlive()) return false;
+            PuppetBlueprint snapshot = current ? entity.snapshot() : entry.blueprint();
+            snapshots.add(new PuppetRegistrySavedData.Entry(snapshot,
+                    PuppetRegistrySavedData.Location.DEPLOYED, entry.revision()));
+            loaded.add(entity);
+            items.add(PuppetItem.make(snapshot, entry.revision() + 1, false));
         }
-        for (var entry : registry.deployedBy(player.getUUID())) {
-            PuppetEntity entity = loadedPuppet(player, entry.blueprint().puppetId());
-            PuppetBlueprint snapshot = entity != null && entity.revision() == entry.revision()
-                    ? entity.snapshot() : entry.blueprint();
-            var stored = registry.recall(player.getUUID(), snapshot.puppetId(), entry.revision(), snapshot);
-            if (stored.isEmpty()) throw new IllegalStateException("Puppet class-change state changed mid-tick");
+        if (!registry.recallAllForClassChange(player.getUUID(), snapshots)) return false;
+        // Reserved empty main-inventory slots; do not use add(), which may
+        // consume an item without insertion in creative mode or drop it.
+        for (int i = 0; i < items.size(); i++) {
+            inventory.setItem(slots.get(i), items.get(i));
+        }
+        inventory.setChanged();
+        for (PuppetEntity entity : loaded) {
             if (entity != null) entity.discard();
-            ItemStack item = PuppetItem.make(snapshot, stored.get().revision(), false);
-            if (!player.getInventory().add(item))
-                throw new IllegalStateException("Puppet inventory reservation failed");
         }
         return true;
     }
