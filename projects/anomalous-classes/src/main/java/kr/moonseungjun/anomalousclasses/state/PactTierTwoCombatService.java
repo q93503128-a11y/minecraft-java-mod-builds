@@ -260,7 +260,8 @@ public final class PactTierTwoCombatService {
         }
     }
     public static void onDamagePost(LivingDamageEvent.Post event) {
-        if (!(event.getSource().getEntity() instanceof ServerPlayer attacker)
+        if (CombatHitReceipt.isSecondary(event)
+                || !(event.getSource().getEntity() instanceof ServerPlayer attacker)
                 || !PactService.isPact(attacker)
                 || !PactCombatService.enemy(attacker,event.getEntity())
                 || event.getNewDamage()<=0) return;
@@ -270,14 +271,12 @@ public final class PactTierTwoCombatService {
                 && state.chargeUntil>now && now>=state.chargeReadyAt) {
             state.chargeUntil=0;
             state.chargeReadyAt=now+100;
-            event.getEntity().hurt(attacker.damageSources().source(DamageTypes.MAGIC,attacker),
-                    PactCombatService.passiveDamage(attacker,3.0));
+            PactCombatService.passiveImpact(attacker,event.getEntity(),3.0);
         }
         if (has(attacker,"nerea") && event.getSource().is(DamageTypes.PLAYER_ATTACK)
                 && state.pressureUntil>now) {
             state.pressureUntil=0;
-            event.getEntity().hurt(attacker.damageSources().source(DamageTypes.MAGIC,attacker),
-                    PactCombatService.passiveDamage(attacker,3.0));
+            PactCombatService.passiveImpact(attacker,event.getEntity(),3.0);
         }
         if (has(attacker,"nerea") && attacker.isInWater()
                 && now-state.lastSeaHeal>=120L && attacker.getHealth()<attacker.getMaxHealth()) {
@@ -288,8 +287,7 @@ public final class PactTierTwoCombatService {
                 && state.sheroDodgeUntil>now && now-state.lastSheroPrecision>=100L) {
             state.lastSheroPrecision=now;
             state.sheroDodgeUntil=0;
-            event.getEntity().hurt(attacker.damageSources().source(DamageTypes.MAGIC,attacker),
-                    PactCombatService.passiveDamage(attacker,3.0));
+            PactCombatService.passiveImpact(attacker,event.getEntity(),3.0);
         }
         if (has(attacker,"hastel")) {
             PactSavedData save=PactSavedData.get(attacker.getServer());
@@ -319,8 +317,7 @@ public final class PactTierTwoCombatService {
                     && state.fullyPaidUntil>now && now>=state.lastFullReward+240) {
                 state.fullyPaidUntil=0;
                 state.lastFullReward=now;
-                event.getEntity().hurt(attacker.damageSources().source(DamageTypes.MAGIC,attacker),
-                        PactCombatService.passiveDamage(attacker,4.0+2.0*depth(attacker,"hastel")));
+                PactCombatService.passiveImpact(attacker,event.getEntity(),4.0+2.0*depth(attacker,"hastel"));
             }
         }
     }
@@ -371,8 +368,7 @@ public final class PactTierTwoCombatService {
                         owner.getBoundingBox().inflate(2),
                         mob->PactCombatService.enemy(owner,mob)&&mob.distanceToSqr(owner)<4)) {
                     if(owner.hasLineOfSight(target))
-                        target.hurt(owner.damageSources().source(DamageTypes.MAGIC,owner),
-                                PactCombatService.passiveDamage(owner,4));
+                        PactCombatService.passiveImpact(owner,target,4);
                 }
             }
             if(has(owner,"shero")&&CombatTracker.isLocked(owner)&&time-state.lastWarning>=80L) {

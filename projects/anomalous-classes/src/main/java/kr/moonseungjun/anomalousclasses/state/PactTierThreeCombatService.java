@@ -273,7 +273,8 @@ public final class PactTierThreeCombatService {
             }
             return;
         }
-        if(!(event.getSource().getEntity() instanceof ServerPlayer owner)
+        if(CombatHitReceipt.isSecondary(event)
+                || !(event.getSource().getEntity() instanceof ServerPlayer owner)
                 || !event.getSource().is(DamageTypes.PLAYER_ATTACK)
                 || !PactService.isPact(owner)
                 || !PactCombatService.enemy(owner,event.getEntity())) return;

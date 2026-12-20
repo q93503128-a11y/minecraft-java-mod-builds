@@ -266,7 +266,7 @@ public final class BarrierCasterService {
             PlayerClassProfile profile = ClassProfileSavedData.get(owner.getServer()).profile(owner.getUUID());
             float damage = (float) Math.min(4_000, 5.0 * BarrierRules.power(
                     profile.progress(ClassId.BARRIER_CASTER).level()));
-            if (target.hurt(owner.damageSources().source(DamageTypes.MAGIC, owner), damage))
+            if (CombatHitReceipt.hurt(target, owner.damageSources().source(DamageTypes.MAGIC, owner), damage, false) > 0)
                 RpgExperienceService.awardFirst(owner, "barrier_bolt_hit", 250L);
         }
         event.setCanceled(true);
@@ -370,7 +370,7 @@ public final class BarrierCasterService {
                         other.base, other.size.radius));
                 float damage = (float) Math.min(4_000, b.compressionStages[stage]
                         * (isolated ? b.linkFactor : 1.0) * (b.amplified(now) ? 1.35 : 1.0));
-                if (target.hurt(owner.damageSources().source(DamageTypes.MAGIC, owner), damage)) {
+                if (CombatHitReceipt.hurt(target, owner.damageSources().source(DamageTypes.MAGIC, owner), damage, false) > 0) {
                     runtime.lastCompressionHit.put(target.getUUID(), now);
                     CombatTracker.markOwnedCombat(owner);
                     RpgExperienceService.awardFirst(owner, "barrier_compression_hit", 450L);
@@ -399,13 +399,11 @@ public final class BarrierCasterService {
     private static boolean protective(ServerPlayer owner, LivingEntity victim) {
         if (victim == owner || owner.isAlliedTo(victim) || victim instanceof AbstractVillager)
             return true;
-        if (victim instanceof TamableAnimal tamed && owner.getUUID().equals(tamed.getOwnerUUID()))
-            return true;
-        if (victim instanceof PuppetEntity puppet && owner.getUUID().equals(puppet.puppetOwner()))
-            return true;
-        MentalDominatorSavedData.ControlledRecord controlled =
-                MentalDominatorSavedData.get(owner.getServer()).controlled(victim.getUUID());
-        return controlled != null && owner.getUUID().equals(controlled.ownerId());
+        var identity = ClassCombatAuthority.resolve(owner.getServer(), victim);
+        if (identity == null || identity.id() == null) return false;
+        if (owner.getUUID().equals(identity.id())) return true;
+        ServerPlayer teammate = owner.getServer().getPlayerList().getPlayer(identity.id());
+        return teammate != null && (owner.isAlliedTo(teammate) || teammate.isAlliedTo(owner));
     }
     public static void onIncoming(LivingIncomingDamageEvent event) {
         LivingEntity victim = event.getEntity();
@@ -422,7 +420,7 @@ public final class BarrierCasterService {
         for (var entry : LIVE.entrySet()) {
             ServerPlayer owner = server.getPlayerList().getPlayer(entry.getKey());
             if (owner == null || !current(owner) || owner.level() != victim.level()
-                    || !protective(owner, victim) || owner.isAlliedTo(cause)) continue;
+                    || !protective(owner, victim) || ClassCombatAuthority.allied(owner, cause)) continue;
             Runtime runtime = entry.getValue();
             FlashWall flash = runtime.flash;
             if (flash != null && flash.world == victim.level() && flash.expires > now

@@ -19,6 +19,26 @@ public final class IntegratedCoreVerifier {
         return type.cast(load.invoke(null,data.save(new CompoundTag(),RegistryAccess.EMPTY),RegistryAccess.EMPTY));
     }
     public static void main(String[] args)throws Exception{
+        var receipts = new CombatHitReceipt.Tracker();
+        Object victim = new Object(), source = new Object(), extra = new Object();
+        check(receipts.measure(victim,source,false,()->{
+            receipts.record(victim,source,0);
+            receipts.record(victim,new Object(),10);
+            check(!receipts.secondary(victim,source),"direct source not secondary");
+            check(receipts.measure(victim,extra,true,()->{
+                check(receipts.secondary(victim,extra),"secondary identity marked");
+                check(!receipts.secondary(victim,source),"outer source remains independent");
+                receipts.record(victim,extra,3);
+            })==3,"nested hit receipt");
+            receipts.record(victim,source,2);
+        })==2 && receipts.empty(),"outer hit excludes secondary and unrelated damage");
+        check(receipts.measure(victim,source,false,()->{})==0,"no Post means no actual damage");
+        try {
+            receipts.measure(victim,source,true,()->{throw new IllegalStateException("fixture");});
+            throw new AssertionError("expected exception");
+        } catch (IllegalStateException expected) {
+            check(receipts.empty(),"exception clears hit provenance");
+        }
         UUID a=UUID.randomUUID(),b=UUID.randomUUID(),mob=UUID.randomUUID(),host=UUID.randomUUID(),puppetId=UUID.randomUUID();
         ClassProfileSavedData profiles=new ClassProfileSavedData();
         PlayerClassProfile p=profiles.profile(a);

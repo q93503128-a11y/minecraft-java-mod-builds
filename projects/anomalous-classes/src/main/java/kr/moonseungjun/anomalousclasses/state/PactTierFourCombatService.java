@@ -233,7 +233,8 @@ public final class PactTierFourCombatService {
                 impact(victim,"viar",attacker,7);
             }
         }
-        if(!(event.getSource().getEntity() instanceof ServerPlayer owner)
+        if(CombatHitReceipt.isSecondary(event)
+                || !(event.getSource().getEntity() instanceof ServerPlayer owner)
                 || !target(owner,event.getEntity()) || !PactService.isPact(owner))return;
         Battle s=state(owner);
         long now=tick(owner);
@@ -266,8 +267,11 @@ public final class PactTierFourCombatService {
             float allowed=Math.max(0,(7+2*stage)-s.rootHealed);
             float gained=Math.min(allowed,event.getNewDamage()*(.12F+.02F*stage));
             if(gained>0 && owner.getHealth()<owner.getMaxHealth()) {
-                float actual=Math.min(gained,owner.getMaxHealth()-owner.getHealth());
-                owner.heal(actual);s.rootHealed+=actual;
+                float requested=Math.min(gained,owner.getMaxHealth()-owner.getHealth());
+                float before=owner.getHealth();
+                owner.heal(requested);
+                float actual=Math.max(0F,owner.getHealth()-before);
+                s.rootHealed+=actual;
                 Long rootedUntil=s.rootedFoes.get(enemy.getUUID());
                 if(actual>=.5F && rootedUntil!=null && rootedUntil>now
                         && enemy instanceof Mob mob) {

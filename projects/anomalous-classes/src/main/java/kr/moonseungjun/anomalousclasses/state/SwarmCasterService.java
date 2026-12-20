@@ -271,7 +271,7 @@ public final class SwarmCasterService {
                 candidate -> candidate != primary && validEnemy(player, candidate)
                         && node.distanceToSqr(candidate) < 10.0
                         && node.getSensing().hasLineOfSight(candidate));
-        if (!target.hurt(node.damageSources().mobAttack(node), damage)) {
+        if (CombatHitReceipt.hurt(target, node.damageSources().mobAttack(node), damage, false) <= 0) {
             say(player, "message.anomalousclasses.swarm.no_hit");
             return;
         }
@@ -392,7 +392,7 @@ public final class SwarmCasterService {
                 RUSH_ORDERS.remove(id); // Never replay this cast on another tick.
                 float burst = (float) (SwarmRules.rushDamage(count, level)
                         * growth.rushAttackFactor());
-                if (threat.hurt(node.damageSources().mobAttack(node), burst)) {
+                if (CombatHitReceipt.hurt(threat, node.damageSources().mobAttack(node), burst, false) > 0) {
                     int hits = 1;
                     final SwarmNodeEntity striker = node;
                     for (Monster nearby : player.serverLevel().getEntitiesOfClass(Monster.class,

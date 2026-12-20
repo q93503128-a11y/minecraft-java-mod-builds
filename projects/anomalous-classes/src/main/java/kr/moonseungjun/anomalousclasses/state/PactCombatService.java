@@ -247,10 +247,16 @@ public final class PactCombatService {
     }
     static boolean impact(ServerPlayer player,LivingEntity mob,PactCatalog.Patron patron,double damage) {
         if(!combatTarget(player,mob))return false;
-        boolean landed=mob.hurt(player.damageSources().source(DamageTypes.MAGIC,player),
-                power(player,patron,damage));
+        boolean landed=CombatHitReceipt.hurt(mob, player.damageSources().source(DamageTypes.MAGIC,player),
+                power(player,patron,damage), true) > 0;
         if (landed) CombatTracker.markOwnedCombat(player);
         return landed;
+    }
+    /** Flat innate procs keep their existing level-only scaling and provenance. */
+    static boolean passiveImpact(ServerPlayer player, LivingEntity victim, double base) {
+        if (!combatTarget(player, victim)) return false;
+        return CombatHitReceipt.hurt(victim, player.damageSources().source(DamageTypes.MAGIC, player),
+                passiveDamage(player, base), true) > 0;
     }
     private static boolean cast(ServerPlayer owner,PactCatalog.Patron patron,PactCatalog.Ability ability) {
         String id=ability.id();
@@ -481,7 +487,8 @@ public final class PactCombatService {
                 state.bulwarkUntil=now+60;state.lastBulwark=now;
             }
         }
-        if (!(event.getSource().getEntity() instanceof ServerPlayer owner)
+        if (CombatHitReceipt.isSecondary(event)
+                || !(event.getSource().getEntity() instanceof ServerPlayer owner)
                 || !event.getSource().is(DamageTypes.PLAYER_ATTACK)
                 || !PactService.isPact(owner) || !enemy(owner,event.getEntity())) return;
         Battle state=battle(owner);
@@ -493,9 +500,9 @@ public final class PactCombatService {
         LivingEntity target=event.getEntity();
         if (owned(owner,"isael")) {
             if (state.recentExtras.tryUse("isael",target.getUUID(),now,60)) {
-                target.hurt(owner.damageSources().source(DamageTypes.MAGIC,owner),passiveDamage(owner,2));
+                passiveImpact(owner,target,2);
                 if (state.lastIsaelAnswer>now) {
-                    target.hurt(owner.damageSources().source(DamageTypes.MAGIC,owner),passiveDamage(owner,3));
+                    passiveImpact(owner,target,3);
                     state.lastIsaelAnswer=0;
                 }
             }
@@ -512,7 +519,7 @@ public final class PactCombatService {
             state.urgenStrikes++;
             if (state.urgenStrikes>=3 && state.recentExtras.tryUse("urgen",owner.getUUID(),now,100)) {
                 state.urgenStrikes=0;
-                target.hurt(owner.damageSources().source(DamageTypes.MAGIC,owner),passiveDamage(owner,3));
+                passiveImpact(owner,target,3);
             }
         }
         if (owned(owner,"ridna")) {
@@ -520,7 +527,7 @@ public final class PactCombatService {
             if (state.lastStrikePosition==null) state.lastStrikePosition=position;
             else if (state.lastStrikePosition.distanceToSqr(position)>1) {
                 if (state.recentExtras.tryUse("ridna",owner.getUUID(),now,120))
-                    target.hurt(owner.damageSources().source(DamageTypes.MAGIC,owner),passiveDamage(owner,2));
+                    passiveImpact(owner,target,2);
                 state.lastStrikePosition=position;
             }
         }
@@ -566,7 +573,7 @@ public final class PactCombatService {
                 if (now<burn.due()) return false;
                 if (owned(player,"velkan") && burn.target().isAlive()&&burn.target().level()==player.level()
                         &&enemy(player,burn.target())) {
-                    burn.target().hurt(player.damageSources().source(DamageTypes.MAGIC,player),passiveDamage(player,2));
+                    passiveImpact(player,burn.target(),2);
                 }
                 return true;
             });

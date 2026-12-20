@@ -109,6 +109,8 @@ public final class AnomalousClasses {
         NeoForge.EVENT_BUS.addListener(PactTierThreeCombatService::onDamagePre);
         NeoForge.EVENT_BUS.addListener(PactTierFourCombatService::onDamagePre);
         NeoForge.EVENT_BUS.addListener(PactTierTwoCombatService::onProjectile);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST,
+                kr.moonseungjun.anomalousclasses.state.CombatHitReceipt::onPost);
         NeoForge.EVENT_BUS.addListener(PactCombatService::onDamagePost);
         NeoForge.EVENT_BUS.addListener(PactTierTwoCombatService::onDamagePost);
         NeoForge.EVENT_BUS.addListener(PactTierThreeCombatService::onDamagePost);
