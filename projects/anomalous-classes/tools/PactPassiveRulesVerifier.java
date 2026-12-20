@@ -6,6 +6,15 @@ public final class PactPassiveRulesVerifier {
             throw new AssertionError(expected+" != "+actual);
     }
     public static void main(String[] args) {
+        var reuse = new PactPassiveRules.ExtraHitCooldowns();
+        var target = java.util.UUID.randomUUID();
+        if (!reuse.tryUse("isael",target,100,60) || !reuse.tryUse("velkan",target,100,80)
+                || reuse.tryUse("isael",target,159,60) || reuse.tryUse("velkan",target,179,80))
+            throw new AssertionError("contract passives must not share target cooldowns");
+        reuse.prune(160);
+        if (!reuse.tryUse("isael",target,160,60) || reuse.tryUse("velkan",target,160,80)
+                || !reuse.tryUse("velkan",target,180,80))
+            throw new AssertionError("independent cooldown boundaries");
         same(1,PactPassiveRules.healthFactor(0));
         same(1,PactPassiveRules.levelPower(1));
         same(1.2,PactPassiveRules.levelPower(25));

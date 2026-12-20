@@ -4,6 +4,21 @@ package kr.moonseungjun.anomalousclasses.state;
 public final class PactPassiveRules {
     private PactPassiveRules() {}
 
+    /** Each patron/effect owns its reuse window, even against the same victim. */
+    public static final class ExtraHitCooldowns {
+        private record Key(String effect, java.util.UUID target) {}
+        private final java.util.Map<Key,Long> readyAt = new java.util.HashMap<>();
+        public boolean tryUse(String effect, java.util.UUID target, long now, int cooldown) {
+            Key key = new Key(effect, target);
+            if (now < readyAt.getOrDefault(key, 0L)) return false;
+            readyAt.put(key, now + cooldown);
+            return true;
+        }
+        public void prune(long now) {
+            readyAt.entrySet().removeIf(entry -> entry.getValue() <= now);
+        }
+    }
+
     public static int rank(PlayerClassProfile profile, String id) {
         if (profile == null || profile.currentClass().orElse(null) != ClassId.PACT_CASTER) return 0;
         var skill = GraphSkillTreeCatalog.tree(ClassId.PACT_CASTER).skills().get(id);

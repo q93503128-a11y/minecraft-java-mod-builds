@@ -7,6 +7,11 @@ package kr.moonseungjun.anomalousclasses.state;
 public final class SwarmRules {
     private SwarmRules() {}
 
+    /** Role updates run on world-time 10-tick boundaries, not entity age. */
+    public static boolean rolePulseDue(long worldTick, int interval) {
+        return worldTick >= 0 && interval > 0 && worldTick % interval == 0;
+    }
+
     public record Split(int attack, int guard, int lift, int regroup) {
         public int total() { return attack + guard + lift + regroup; }
     }

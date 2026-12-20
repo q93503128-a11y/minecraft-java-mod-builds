@@ -76,11 +76,28 @@ public final class ClassCombatAuthority {
             var owner=onlineOwner(server,puppet);
             var entry=PuppetRegistrySavedData.get(server).find(puppet.puppetId()).orElse(null);
             if(owner==null||!owner.isAlive()||!PuppetService.isPuppeteer(owner)||entry==null
-                ||entry.location()!=PuppetRegistrySavedData.Location.DEPLOYED||entry.revision()!=puppet.revision())event.setCanceled(true);
+                ||entry.location()!=PuppetRegistrySavedData.Location.DEPLOYED||entry.revision()!=puppet.revision()
+                ||!entry.blueprint().ownerId().equals(puppet.puppetOwner()))event.setCanceled(true);
         }
         if(actor instanceof SwarmNodeEntity swarm){
             var owner=onlineOwner(server,swarm);
-            if(owner==null||!owner.isAlive()||ClassProfileSavedData.get(server).profile(owner.getUUID()).currentClass().orElse(null)!=ClassId.SWARM_CASTER)event.setCanceled(true);
+            if(owner==null||!owner.isAlive()||!SwarmCasterService.liveProxy(swarm)
+                ||ClassProfileSavedData.get(server).profile(owner.getUUID()).currentClass().orElse(null)!=ClassId.SWARM_CASTER)event.setCanceled(true);
+        }
+        // A loaded ownership record alone cannot keep an inactive class fighting.
+        if (actor != null) {
+            var mental = MentalDominatorSavedData.get(server).controlled(actor.getUUID());
+            if (mental != null && mental.linkState() == MentalDominatorSavedData.LinkState.ACTIVE) {
+                var owner = server.getPlayerList().getPlayer(mental.ownerId());
+                if (owner == null || !owner.isAlive() || !MentalDominatorService.isMental(owner))
+                    event.setCanceled(true);
+            }
+            UUID hostOwner = ParasiteSavedData.get(server).ownerOf(actor.getUUID());
+            if (hostOwner != null) {
+                var owner = server.getPlayerList().getPlayer(hostOwner);
+                if (owner == null || !owner.isAlive() || !ParasiteService.current(owner))
+                    event.setCanceled(true);
+            }
         }
         // Mod-controlled melee must respect the owner's explicit player-damage permission.
         if(actor!=null && victim instanceof ServerPlayer target){

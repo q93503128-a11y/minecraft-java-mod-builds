@@ -199,6 +199,7 @@ public final class AnomalousClasses {
             node.recordAppliedDamage(event.getNewDamage());
         CombatTracker.onDamage(event);
         ParasiteService.onDamagePost(event);
+        PuppetCombatService.onDamagePost(event);
         RpgExperienceService.onDamagePost(event);
         MentalDominatorService.onLivingDamagePost(event);
     }

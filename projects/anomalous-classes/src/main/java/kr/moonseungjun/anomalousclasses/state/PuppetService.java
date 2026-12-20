@@ -139,6 +139,7 @@ public final class PuppetService {
             if (entity != null) entity.discard();
         }
         PuppetAbilityService.endClassEffects(player);
+        PuppetCombatService.endClassEffects(player);
         return true;
     }
 

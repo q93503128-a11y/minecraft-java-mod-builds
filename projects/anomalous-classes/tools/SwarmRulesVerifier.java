@@ -16,6 +16,17 @@ import net.minecraft.nbt.ListTag;
 
 public final class SwarmRulesVerifier {
     public static void main(String[] args) {
+        // All entity birth phases see the same world-time update schedule.
+        for (int birth = 0; birth < 20; birth++) {
+            int normal = 0, fast = 0, regroup = 0;
+            long first = ((birth + 9L) / 10L) * 10L;
+            for (long now = first; now < first + 60; now += 10) {
+                if (SwarmRules.rolePulseDue(now, 20)) normal++;
+                if (SwarmRules.rolePulseDue(now, 10)) fast++;
+                if (SwarmRules.rolePulseDue(now, 30)) regroup++;
+            }
+            require(normal == 3 && fast == 6 && regroup == 2, "birth phase independent role pulses");
+        }
         require(SwarmRules.maximum(1) == 16, "level 1");
         require(SwarmRules.maximum(25) == 48, "level 25");
         require(SwarmRules.maximum(100) == 80, "level 100");

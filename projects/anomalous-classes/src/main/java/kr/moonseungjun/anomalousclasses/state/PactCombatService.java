@@ -45,7 +45,7 @@ public final class PactCombatService {
         int urgenStrikes;
         long urgenComboUntil;
         Vec3 lastStrikePosition;
-        final Map<UUID, Long> recentExtras = new HashMap<>();
+        final PactPassiveRules.ExtraHitCooldowns recentExtras = new PactPassiveRules.ExtraHitCooldowns();
         final Map<UUID, TimedHit> burning = new HashMap<>();
         final Map<UUID, Long> marks = new HashMap<>();
         Ward ward;
@@ -374,11 +374,13 @@ public final class PactCombatService {
     private static boolean noTarget(ServerPlayer owner) {
         tell(owner,"message.anomalousclasses.pact.no_target");return false;
     }
-    private static boolean once(Battle state,UUID id,long now,int cooldown) {
-        long ready=state.recentExtras.getOrDefault(id,0L);
-        if (now<ready) return false;
-        state.recentExtras.put(id,now+cooldown);
-        return true;
+    private static boolean wovenEligible(ServerPlayer owner, Battle combat, long now, int rank) {
+        var weapon = owner.getMainHandItem();
+        return rank > 0 && now < combat.wovenUntil && now >= combat.wovenReadyAt
+                && (weapon.is(net.minecraft.tags.ItemTags.SWORDS)
+                || weapon.is(net.minecraft.tags.ItemTags.AXES)
+                || weapon.is(net.minecraft.world.item.Items.TRIDENT)
+                || weapon.is(net.minecraft.world.item.Items.MACE));
     }
     private static void incoming(ServerPlayer player,LivingDamageEvent.Pre event) {
         if (!PactService.isPact(player)) return;
@@ -412,16 +414,8 @@ public final class PactCombatService {
             double factor=1.0;
             var profile = ClassProfileSavedData.get(attacker.getServer()).profile(attacker.getUUID());
             int woven = PactPassiveRules.rank(profile,"woven_arms");
-            var weapon = attacker.getMainHandItem();
-            boolean meleeWeapon = weapon.is(net.minecraft.tags.ItemTags.SWORDS)
-                    || weapon.is(net.minecraft.tags.ItemTags.AXES)
-                    || weapon.is(net.minecraft.world.item.Items.TRIDENT)
-                    || weapon.is(net.minecraft.world.item.Items.MACE);
-            if (woven>0 && meleeWeapon && event.getNewDamage()>0
-                    && now<combat.wovenUntil && now>=combat.wovenReadyAt) {
+            if (event.getNewDamage() > 0 && wovenEligible(attacker, combat, now, woven)) {
                 factor *= PactPassiveRules.wovenFactor(woven);
-                combat.wovenUntil=0;
-                combat.wovenReadyAt=now+PactPassiveRules.WOVEN_REUSE_TICKS;
             }
             if (owned(attacker,"velkan") && combat.emberUntil>now) factor*=1.1;
             if (owned(attacker,"isael") && combat.marks.getOrDefault(
@@ -474,7 +468,8 @@ public final class PactCombatService {
         }
     }
     public static void onDamagePost(LivingDamageEvent.Post event) {
-        if (event.getEntity().level().isClientSide() || event.getEntity().level().getServer()==null) return;
+        if (event.getNewDamage() <= 0 || !Float.isFinite(event.getNewDamage())
+                || event.getEntity().level().isClientSide() || event.getEntity().level().getServer()==null) return;
         MinecraftServer server=event.getEntity().level().getServer();
         long now=server.getTickCount();
         if (event.getEntity() instanceof ServerPlayer victim && PactService.isPact(victim)) {
@@ -490,9 +485,14 @@ public final class PactCombatService {
                 || !event.getSource().is(DamageTypes.PLAYER_ATTACK)
                 || !PactService.isPact(owner) || !enemy(owner,event.getEntity())) return;
         Battle state=battle(owner);
+        int woven = PactPassiveRules.rank(ClassProfileSavedData.get(server).profile(owner.getUUID()), "woven_arms");
+        if (wovenEligible(owner, state, now, woven)) {
+            state.wovenUntil=0;
+            state.wovenReadyAt=now+PactPassiveRules.WOVEN_REUSE_TICKS;
+        }
         LivingEntity target=event.getEntity();
         if (owned(owner,"isael")) {
-            if (once(state,target.getUUID(),now,60)) {
+            if (state.recentExtras.tryUse("isael",target.getUUID(),now,60)) {
                 target.hurt(owner.damageSources().source(DamageTypes.MAGIC,owner),passiveDamage(owner,2));
                 if (state.lastIsaelAnswer>now) {
                     target.hurt(owner.damageSources().source(DamageTypes.MAGIC,owner),passiveDamage(owner,3));
@@ -501,7 +501,7 @@ public final class PactCombatService {
             }
         }
         if (owned(owner,"velkan")) {
-            if (once(state,target.getUUID(),now,80))
+            if (state.recentExtras.tryUse("velkan",target.getUUID(),now,80))
                 state.burning.put(target.getUUID(),new TimedHit(target,now+40));
             state.emberUntil=now+120;
             if (now-state.lastEmberHeal>100 && owner.getHealth()<owner.getMaxHealth()) {
@@ -510,7 +510,7 @@ public final class PactCombatService {
         }
         if (owned(owner,"urgen")) {
             state.urgenStrikes++;
-            if (state.urgenStrikes>=3 && once(state,UUID.nameUUIDFromBytes(("urgen:"+owner.getUUID()).getBytes(java.nio.charset.StandardCharsets.UTF_8)),now,100)) {
+            if (state.urgenStrikes>=3 && state.recentExtras.tryUse("urgen",owner.getUUID(),now,100)) {
                 state.urgenStrikes=0;
                 target.hurt(owner.damageSources().source(DamageTypes.MAGIC,owner),passiveDamage(owner,3));
             }
@@ -519,7 +519,7 @@ public final class PactCombatService {
             Vec3 position=owner.position();
             if (state.lastStrikePosition==null) state.lastStrikePosition=position;
             else if (state.lastStrikePosition.distanceToSqr(position)>1) {
-                if (once(state,UUID.nameUUIDFromBytes(("ridna:"+owner.getUUID()).getBytes(java.nio.charset.StandardCharsets.UTF_8)),now,120))
+                if (state.recentExtras.tryUse("ridna",owner.getUUID(),now,120))
                     target.hurt(owner.damageSources().source(DamageTypes.MAGIC,owner),passiveDamage(owner,2));
                 state.lastStrikePosition=position;
             }
@@ -570,7 +570,7 @@ public final class PactCombatService {
                 }
                 return true;
             });
-            state.recentExtras.entrySet().removeIf(e->e.getValue()+240<now);
+            state.recentExtras.prune(now);
             if (state.ward!=null && state.ward.until()<=now) state.ward=null;
         }
     }

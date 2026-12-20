@@ -49,6 +49,38 @@ public final class PuppetCombatService {
         return false;
     }
 
+    private static boolean activePuppet(PuppetEntity puppet, MinecraftServer server) {
+        if (!puppet.isAlive() || puppet.isRemoved() || puppet.puppetOwner() == null) return false;
+        var owner = server.getPlayerList().getPlayer(puppet.puppetOwner());
+        var entry = PuppetRegistrySavedData.get(server).find(puppet.puppetId()).orElse(null);
+        return owner != null && owner.isAlive() && owner.level() == puppet.level()
+                && PuppetService.isPuppeteer(owner) && entry != null
+                && entry.location() == PuppetRegistrySavedData.Location.DEPLOYED
+                && entry.revision() == puppet.revision()
+                && entry.blueprint().ownerId().equals(puppet.puppetOwner());
+    }
+
+    public static void endClassEffects(ServerPlayer player) {
+        COMBOS.replaceAll((key, combo) -> key.owner().equals(player.getUUID())
+                ? new GuardCombo(combo.shield(), 0, combo.ready()) : combo);
+    }
+
+    public static void onDamagePost(LivingDamageEvent.Post event) {
+        if (!(event.getEntity().level() instanceof ServerLevel level)
+                || event.getNewDamage() <= 0 || !Float.isFinite(event.getNewDamage())
+                || !(event.getSource().getEntity() instanceof PuppetEntity puppet)
+                || comboServer != level.getServer() || !activePuppet(puppet, level.getServer())
+                || allied(puppet, event.getEntity())) return;
+        var owner = level.getServer().getPlayerList().getPlayer(puppet.puppetOwner());
+        if (PuppeteerRules.rank(ClassProfileSavedData.get(level.getServer())
+                .profile(owner.getUUID()), "response_attunement") < 25) return;
+        Link key = new Link(puppet.puppetOwner(), event.getEntity().getUUID());
+        GuardCombo combo = COMBOS.get(key);
+        long now = level.getServer().overworld().getGameTime();
+        if (combo != null && combo.expires() > now && !combo.shield().equals(puppet.puppetId()))
+            COMBOS.put(key, new GuardCombo(combo.shield(), 0, combo.ready()));
+    }
+
     public static void onLivingDamage(LivingDamageEvent.Pre event) {
         LivingEntity victim = event.getEntity();
         if (!(victim.level() instanceof ServerLevel level) || event.getNewDamage() <= 0.0F) return;
@@ -67,7 +99,7 @@ public final class PuppetCombatService {
             var owner=level.getServer().getPlayerList().getPlayer(puppet.puppetOwner());
             if(combo!=null&&combo.expires()>now&&!combo.shield().equals(puppet.puppetId())&&owner!=null
                 &&PuppetService.isPuppeteer(owner)&&PuppeteerRules.rank(ClassProfileSavedData.get(level.getServer()).profile(owner.getUUID()),"response_attunement")>=25){
-                event.setNewDamage(event.getNewDamage()*1.05F);COMBOS.put(key,new GuardCombo(combo.shield(),0,combo.ready()));
+                event.setNewDamage(event.getNewDamage()*1.05F);
             }
         }
         if (victim instanceof PuppetEntity puppet) {
@@ -105,8 +137,9 @@ public final class PuppetCombatService {
         if (lengthSquared < 0.09) return;
         for (PuppetEntity shield : level.getEntitiesOfClass(PuppetEntity.class,
                 victim.getBoundingBox().inflate(GUARD_DISTANCE),
-                p -> p.isAlive() && p.guarding() && p.device() == PuppetBlueprint.Device.SHIELD
-                        && p.puppetOwner() != null && allied(p, player))) {
+                p -> p.guarding() && p.device() == PuppetBlueprint.Device.SHIELD
+                        && activePuppet(p, level.getServer()) && allied(p, player)
+                        && (!(actor instanceof LivingEntity attacker) || !allied(p, attacker)))) {
             Vec3 offset = shield.getBoundingBox().getCenter().subtract(hitPoint);
             double projected = offset.dot(direction) / lengthSquared;
             if (projected <= 0.05 || projected >= 0.98) continue;

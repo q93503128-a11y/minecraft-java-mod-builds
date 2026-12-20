@@ -374,8 +374,7 @@ public final class SwarmCasterService {
         if (role == SwarmNodeRole.ATTACK && SwarmFlightService.isBoarding(player)
                 && SwarmFlightService.needsLift(player, state)) {
             // Real attackers return before joining the lift squad.
-            if (node.tickCount % 10 == 0)
-                node.getNavigation().moveTo(player, 1.15 * growth.regroupMoveFactor());
+            node.getNavigation().moveTo(player, 1.15 * growth.regroupMoveFactor());
         } else if (role == SwarmNodeRole.ATTACK && threat != null) {
             long now = tickTime(player);
             RushOrder rush = RUSH_ORDERS.get(id);
@@ -384,12 +383,10 @@ public final class SwarmCasterService {
                 RUSH_ORDERS.remove(id);
                 rush = null;
             }
-            if (node.tickCount % 10 == 0) {
-                double speed = (rush == null ? 1.15 : 1.45)
-                        * growth.chaseSpeedFactor()
-                        * (rush != null && growth.assaultTactics() >= 20 ? 1.08 : 1.0);
-                node.getNavigation().moveTo(threat, speed);
-            }
+            double speed = (rush == null ? 1.15 : 1.45)
+                    * growth.chaseSpeedFactor()
+                    * (rush != null && growth.assaultTactics() >= 20 ? 1.08 : 1.0);
+            node.getNavigation().moveTo(threat, speed);
             if (rush != null && node.distanceToSqr(threat) < 3.24
                     && node.getSensing().hasLineOfSight(threat)) {
                 RUSH_ORDERS.remove(id); // Never replay this cast on another tick.
@@ -406,13 +403,15 @@ public final class SwarmCasterService {
                         if (hits++ >= 3) break;
                         nearby.hurt(node.damageSources().mobAttack(node), burst * .55F);
                     }
+                    say(player, "message.anomalousclasses.swarm.rush_landed");
+                } else {
+                    say(player, "message.anomalousclasses.swarm.no_hit");
                 }
-                say(player, "message.anomalousclasses.swarm.rush_landed");
             }
             boolean followup = SACRIFICE_FOLLOWUPS.getOrDefault(id, 0L) > tickTime(player);
             int interval = followup ? 10 : 20;
             if (node.distanceToSqr(threat) < 2.25 && node.getSensing().hasLineOfSight(threat)
-                    && node.tickCount % interval == 0) {
+                    && SwarmRules.rolePulseDue(now, interval)) {
                 // One proxy strike, once per existing interval. No multiplication by N again.
                 float damage = (float)Math.min(4000.0,
                         SwarmRules.nominalAttackDps(count, level) * growth.normalAttackFactor());
@@ -448,7 +447,7 @@ public final class SwarmCasterService {
             if (role == SwarmNodeRole.REGROUP && threat != null
                     && node.distanceToSqr(threat) < 2.25
                     && threat instanceof Mob hostile && (hostile.getTarget() == player || hostile.getTarget() == node)
-                    && node.tickCount % 30 == 0)
+                    && SwarmRules.rolePulseDue(tickTime(player), 30))
                 threat.hurt(node.damageSources().mobAttack(node), .65F);
         }
     }
@@ -483,6 +482,14 @@ public final class SwarmCasterService {
             intercept = body.add(horizontal.normalize().scale(1.15));
         }
         return intercept;
+    }
+
+    /** A previous proxy discarded on class change cannot act for a new colony. */
+    static boolean liveProxy(SwarmNodeEntity node) {
+        if (node == null || node.ownerId() == null || node.role() == null
+                || node.isRemoved() || !node.isAlive() || node.level().getServer() != activeServer) return false;
+        var byRole = NODES.get(node.ownerId());
+        return byRole != null && byRole.get(node.role()) == node;
     }
 
     public static boolean friendlyHit(SwarmNodeEntity node, DamageSource source) {
