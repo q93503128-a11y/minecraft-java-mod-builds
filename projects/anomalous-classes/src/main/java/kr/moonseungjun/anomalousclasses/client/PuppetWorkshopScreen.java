@@ -196,7 +196,7 @@ public final class PuppetWorkshopScreen extends Screen {
         refresh();
         PacketDistributor.sendToServer(new PuppetWorkshopActionPayload(
                 state.station(), mode, slot, id, revision,
-                mode == PuppetWorkshopActionPayload.REFIT ? selectedRefit : selectedDevice));
+                mode == PuppetWorkshopActionPayload.REFIT ? selectedRefit : selectedDevice, state.quoteId()));
     }
 
     private Map<String,Integer> quote() {

@@ -34,6 +34,10 @@ public final class PactFoundationVerifier {
         same(4,PactCatalog.multiplier(2),"Third multiplier");
         same(8,PactCatalog.multiplier(3),"Fourth multiplier");
         same(16,PactCatalog.multiplier(4),"Fifth multiplier");
+        var gold = net.minecraft.resources.ResourceLocation.withDefaultNamespace("gold_ingot");
+        var duplicateBill = List.of(new PactCatalog.Material(gold, 3), new PactCatalog.Material(gold, 4));
+        check(PactCatalog.requiredTotals(duplicateBill, 0).get(gold) == 7L, "Repeated offering lines aggregate");
+        check(PactCatalog.requiredTotals(duplicateBill, 2).get(gold) == 28L, "Repeated lines retain contract multiplier");
         same(42.5,PactCatalog.aggregate(List.of(25.0,30.0)),"Two blessings");
         same(57.5,PactCatalog.aggregate(List.of(30.0,30.0,25.0)),"Three blessings");
         same(0,PactCatalog.aggregate(List.of()),"No phantom bonus");

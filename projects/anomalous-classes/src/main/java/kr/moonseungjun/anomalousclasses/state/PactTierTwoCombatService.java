@@ -211,8 +211,12 @@ public final class PactTierTwoCombatService {
                 for(LivingEntity target:owner.serverLevel().getEntitiesOfClass(LivingEntity.class,
                         owner.getBoundingBox().inflate(4),
                         mob->PactCombatService.combatTarget(owner,mob) && mob.distanceToSqr(owner)<=16)) {
-                    if(owner.hasLineOfSight(target)
-                            && PactCombatService.activeImpact(owner,target,patron,15+2*depth(owner,"hastel")))damaged++;
+                    if(owner.hasLineOfSight(target) && CombatHitReceipt.hurt(target,
+                            owner.damageSources().source(DamageTypes.MAGIC, owner),
+                            PactCombatService.activePower(owner,patron,15+2*depth(owner,"hastel")), false)>0) {
+                        damaged++;
+                        CombatTracker.markOwnedCombat(owner);
+                    }
                 }
                 if(damaged==0) {
                     say(owner,"message.anomalousclasses.pact.no_target");return false;
@@ -222,8 +226,7 @@ public final class PactTierTwoCombatService {
                 // An old paid claim never grants a bonus after a NEW advance.
                 state.fullyPaidUntil=0;
                 state.debtRemainder=0;
-                state.repaidInWindow=0;
-                state.repayWindow=time;
+                // Keep the existing one-second repayment window: an advance cannot reset its cap.
                 state.hasteShieldUntil=time+120+20*depth(owner,"hastel");
                 return true;
             }

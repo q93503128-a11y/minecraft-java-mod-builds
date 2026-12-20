@@ -10,7 +10,7 @@ import net.minecraft.resources.ResourceLocation;
 
 /** Untrusted request: the server re-reads inventory slot, ID and revision. */
 public record PuppetWorkshopActionPayload(BlockPos station, int operation, int inventorySlot,
-                                          UUID puppetId, int expectedRevision, int craftDevice)
+                                          UUID puppetId, int expectedRevision, int craftDevice, UUID quoteId)
         implements CustomPacketPayload {
     public static final int CRAFT = 0, REPAIR = 1, EXPAND = 2, DISMANTLE = 3, REFIT = 4;
     public static final Type<PuppetWorkshopActionPayload> TYPE = new Type<>(
@@ -23,7 +23,8 @@ public record PuppetWorkshopActionPayload(BlockPos station, int operation, int i
                 buffer.writeUUID(value.puppetId);
                 buffer.writeVarInt(value.expectedRevision);
                 buffer.writeVarInt(value.craftDevice);
+                buffer.writeUUID(value.quoteId);
             }, buffer -> new PuppetWorkshopActionPayload(buffer.readBlockPos(), buffer.readVarInt(),
-                    buffer.readVarInt(), buffer.readUUID(), buffer.readVarInt(), buffer.readVarInt()));
+                    buffer.readVarInt(), buffer.readUUID(), buffer.readVarInt(), buffer.readVarInt(), buffer.readUUID()));
     @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
 }

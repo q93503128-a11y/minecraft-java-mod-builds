@@ -387,11 +387,12 @@ public final class PactService {
                 : deepening ? stage.offering() : release ? patron.release() : patron.offering();
         int multiplierCount = release || deepening || settling || forced || redeem
                 ? 0 : state.count();
-        if (!canPay(player.getInventory(), offering, multiplierCount)) {
+        var bill = PactCatalog.requiredTotals(offering, multiplierCount);
+        if (!canPay(player.getInventory(), bill)) {
             say(player, "message.anomalousclasses.pact.need_material"); return;
         }
         // Inventory scan and consume run as one server-thread operation, then mutate SavedData.
-        pay(player.getInventory(), offering, multiplierCount);
+        pay(player.getInventory(), bill);
         if (hpCost > 0) player.setHealth(player.getHealth() - hpCost);
         if (release) {
             saved.breakBond(player.getUUID(), patron.id());
@@ -425,27 +426,27 @@ public final class PactService {
         if (pending.action() == Action.SIGN)
             RpgExperienceService.awardFirst(player, "pact_signed:" + patron.id(), 1_200);
     }
-    private static boolean canPay(Inventory inventory, java.util.List<PactCatalog.Material> offering,
-                                   int count) {
-        for (var material : offering) {
-            long required = PactCatalog.required(material, count), found = 0L;
-            Item item = material.item();
+    private static boolean canPay(Inventory inventory, Map<ResourceLocation, Long> bill) {
+        for (var material : bill.entrySet()) {
+            long required = material.getValue(), found = 0L;
+            Item item = new PactCatalog.Material(material.getKey(), 1).item();
             for (ItemStack stack : inventory.items) if (stack.is(item)) found += stack.getCount();
             if (found < required) return false;
         }
         return true;
     }
-    private static void pay(Inventory inventory, java.util.List<PactCatalog.Material> offering,
-                             int count) {
-        for (var material : offering) {
-            long required = PactCatalog.required(material, count);
+    private static void pay(Inventory inventory, Map<ResourceLocation, Long> bill) {
+        for (var material : bill.entrySet()) {
+            long required = material.getValue();
+            Item item = new PactCatalog.Material(material.getKey(), 1).item();
             for (int i=0; i<inventory.items.size() && required>0; i++) {
                 ItemStack stack = inventory.getItem(i);
-                if (!stack.is(material.item())) continue;
+                if (!stack.is(item)) continue;
                 int taken = (int) Math.min(stack.getCount(), required);
                 stack.shrink(taken);
                 required -= taken;
             }
+            if (required != 0) throw new IllegalStateException("Offering changed within server settlement");
         }
         inventory.setChanged();
     }

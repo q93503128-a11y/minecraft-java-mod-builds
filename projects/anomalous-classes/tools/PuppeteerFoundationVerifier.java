@@ -24,6 +24,12 @@ public final class PuppeteerFoundationVerifier {
         UUID owner = UUID.randomUUID(), id = UUID.randomUUID();
         var survival=new PuppetAbilitySavedData();
         check(survival.consumeSurvival(owner,100)&&!survival.consumeSurvival(owner,101)&&survival.survivalReady(owner,2500),"emergency survival cooldown");
+        for (int invalid : new int[]{-1, 4, Integer.MAX_VALUE}) {
+            try {
+                PuppetEconomy.partMaterials(PuppetPartItem.Kind.CORE, invalid, PuppetBlueprint.Size.NORMAL);
+                throw new AssertionError("Invalid module variant was accepted");
+            } catch (IllegalArgumentException expected) { /* malformed module is rejected safely */ }
+        }
         Map<String,Integer> paid = PuppetEconomy.starterBlueprintLedger(PuppetBlueprint.Size.NORMAL);
         check(paid.get("minecraft:oak_planks") == 4, "starter plank count");
         check(paid.get("minecraft:stick") == 4, "starter stick count");

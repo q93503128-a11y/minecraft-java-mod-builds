@@ -173,6 +173,7 @@ public final class AnomalousClasses {
     }
 
     private void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer workshopPlayer) PuppetService.closeWorkshopQuote(workshopPlayer);
         MentalDominatorService.onPlayerLogout(event.getEntity());
         ParasiteService.onLogout(event.getEntity());
         ParasiteTraitService.logout(event.getEntity().getUUID());
@@ -192,6 +193,7 @@ public final class AnomalousClasses {
     }
 
     private void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer workshopPlayer) PuppetService.closeWorkshopQuote(workshopPlayer);
         if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player)
             ParasiteService.onChangedDimension(player);
     }

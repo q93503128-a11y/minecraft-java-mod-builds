@@ -52,6 +52,13 @@ public final class PactCatalog {
     public static long required(Material material, int existingContracts) {
         return Math.multiplyExact((long) material.count(), multiplier(existingContracts));
     }
+    /** Aggregate by item before checking affordability: one stack cannot cover two bill lines. */
+    public static Map<ResourceLocation, Long> requiredTotals(List<Material> offering, int existingContracts) {
+        Map<ResourceLocation, Long> totals = new LinkedHashMap<>();
+        for (Material material : offering)
+            totals.merge(material.itemId(), required(material, existingContracts), Math::addExact);
+        return Map.copyOf(totals);
+    }
     public static double aggregate(List<Double> values) {
         double highest = 0, total = 0;
         for (Double value : values) {

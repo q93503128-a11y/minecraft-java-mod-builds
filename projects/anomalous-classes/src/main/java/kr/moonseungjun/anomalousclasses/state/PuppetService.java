@@ -41,6 +41,14 @@ import net.minecraft.world.item.context.UseOnContext;
 public final class PuppetService {
     private PuppetService() {}
 
+    // A quote belongs to one connected player, one dimension and one workstation.
+    // Weak keys do not retain disconnected player instances.
+    private record WorkshopQuote(UUID id, net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension,
+                                 BlockPos station) {}
+    private static final Map<ServerPlayer, WorkshopQuote> WORKSHOP_QUOTES = new java.util.WeakHashMap<>();
+
+    public static void closeWorkshopQuote(ServerPlayer player) { WORKSHOP_QUOTES.remove(player); }
+
     public static boolean isPuppeteer(ServerPlayer player) {
         return player != null && player.getServer() != null
                 && ClassProfileSavedData.get(player.getServer()).profile(player.getUUID())
@@ -100,6 +108,7 @@ public final class PuppetService {
     public static boolean prepareClassChange(ServerPlayer player, ClassId previous) {
         if (previous != ClassId.PUPPETEER) return true;
         if (!recallToCapacity(player, 0, -1)) return false;
+        closeWorkshopQuote(player);
         PuppetAbilityService.endClassEffects(player);
         PuppetCombatService.endClassEffects(player);
         return true;
@@ -169,8 +178,9 @@ public final class PuppetService {
     }
 
     private static boolean validWorkbench(ServerPlayer player, BlockPos station) {
-        return player != null && player.getServer() != null
+        return player != null && player.getServer() != null && player.isAlive() && !player.isSpectator()
                 && player.distanceToSqr(station.getX()+.5, station.getY()+.5, station.getZ()+.5) <= 64.0
+                && player.serverLevel().hasChunkAt(station)
                 && player.serverLevel().getBlockState(station).is(PuppetBlocks.WORKSHOP.get());
     }
 
@@ -181,7 +191,12 @@ public final class PuppetService {
 
     public static void workshopAction(ServerPlayer player, PuppetWorkshopActionPayload request) {
         BlockPos station = request.station();
-        if (!validWorkbench(player, station)) return;
+        WorkshopQuote quote = WORKSHOP_QUOTES.get(player);
+        if (quote == null || !quote.id().equals(request.quoteId())) return;
+        // Consume before mutation; even a failed or duplicate request cannot spend twice.
+        WORKSHOP_QUOTES.remove(player);
+        if (!quote.station().equals(station) || !quote.dimension().equals(player.level().dimension())
+                || !validWorkbench(player, station)) return;
         int outcome = PuppetWorkshopStatePayload.REJECTED;
         if (isPuppeteer(player) && !CombatTracker.isLocked(player)) {
             if (request.operation() == PuppetWorkshopActionPayload.CRAFT) {
@@ -402,7 +417,9 @@ public final class PuppetService {
                     safe && !expansion.isEmpty() && hasMaterials(inventory, expansion),
                     safe, repair, expansion, refund, refits));
         }
-        ClassNetwork.sendToPlayer(player, new PuppetWorkshopStatePayload(station, craftable, result, views, crafts));
+        UUID quoteId = UUID.randomUUID();
+        WORKSHOP_QUOTES.put(player, new WorkshopQuote(quoteId, player.level().dimension(), station.immutable()));
+        ClassNetwork.sendToPlayer(player, new PuppetWorkshopStatePayload(station, craftable, result, views, crafts, quoteId));
     }
 
     public static boolean assembleStarter(ServerPlayer player, BlockPos station) {
@@ -410,7 +427,7 @@ public final class PuppetService {
     }
 
     public static boolean assembleStarter(ServerPlayer player, BlockPos station, int deviceIndex) {
-        if (!isPuppeteer(player) || !validWorkbench(player, station)
+        if (!isPuppeteer(player) || !validWorkbench(player, station) || CombatTracker.isLocked(player)
                 || deviceIndex < 0 || deviceIndex >= PuppetBlueprint.Device.values().length) return false;
         PuppetBlueprint.Device device = PuppetBlueprint.Device.values()[deviceIndex];
         Inventory inventory = player.getInventory();

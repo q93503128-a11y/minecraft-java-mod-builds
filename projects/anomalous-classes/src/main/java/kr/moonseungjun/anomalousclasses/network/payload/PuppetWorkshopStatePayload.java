@@ -13,7 +13,7 @@ import net.minecraft.resources.ResourceLocation;
 
 /** Server-computed assembly and maintenance quotes; never a client authority. */
 public record PuppetWorkshopStatePayload(BlockPos station, boolean craftable, int result,
-                                         List<PuppetView> puppets, List<CraftChoice> craftChoices) implements CustomPacketPayload {
+                                         List<PuppetView> puppets, List<CraftChoice> craftChoices, UUID quoteId) implements CustomPacketPayload {
     public static final int OPEN = 0, CRAFTED = 1, REJECTED = 2,
             REPAIRED = 3, EXPANDED = 4, DISMANTLED = 5, REFITTED = 6;
     /** Three server-priced starting devices; UI cannot authorize material cost. */
@@ -51,6 +51,7 @@ public record PuppetWorkshopStatePayload(BlockPos station, boolean craftable, in
                 buffer.writeBlockPos(value.station);
                 buffer.writeBoolean(value.craftable);
                 buffer.writeVarInt(value.result);
+                buffer.writeUUID(value.quoteId);
                 buffer.writeVarInt(value.craftChoices.size());
                 for (CraftChoice choice : value.craftChoices) {
                     buffer.writeVarInt(choice.device);
@@ -84,6 +85,7 @@ public record PuppetWorkshopStatePayload(BlockPos station, boolean craftable, in
                 BlockPos station = buffer.readBlockPos();
                 boolean craftable = buffer.readBoolean();
                 int result = buffer.readVarInt();
+                UUID quoteId = buffer.readUUID();
                 int recipes = buffer.readVarInt();
                 if (recipes != 3) throw new IllegalArgumentException("Expected three weapon recipes");
                 java.util.ArrayList<CraftChoice> choices = new java.util.ArrayList<>(recipes);
@@ -116,7 +118,7 @@ public record PuppetWorkshopStatePayload(BlockPos station, boolean craftable, in
                     puppets.add(new PuppetView(slot, id, revision, size, condition,
                             broken, repairable, expandable, dismantleable, repair, expand, refund, refits));
                 }
-                return new PuppetWorkshopStatePayload(station, craftable, result, puppets, choices);
+                return new PuppetWorkshopStatePayload(station, craftable, result, puppets, choices, quoteId);
             });
 
     private static void writeBill(RegistryFriendlyByteBuf buffer, Map<String, Integer> bill) {

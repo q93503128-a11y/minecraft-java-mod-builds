@@ -90,7 +90,11 @@ public final class PuppetEconomy {
 
     public static Map<String,Integer> partMaterials(PuppetPartItem.Kind kind, int variant,
                                                     PuppetBlueprint.Size size) {
-        if (kind == null || size == null) throw new IllegalArgumentException("Unknown puppet module");
+        if (kind == null || size == null || variant < 0
+                || variant >= (kind == PuppetPartItem.Kind.CORE ? PuppetBlueprint.Core.values().length
+                        : kind == PuppetPartItem.Kind.FRAME ? PuppetBlueprint.Frame.values().length
+                        : PuppetBlueprint.Device.values().length))
+            throw new IllegalArgumentException("Unknown puppet module");
         return switch (kind) {
             case FRAME -> frameMaterials(PuppetBlueprint.Frame.values()[variant], size);
             case DEVICE -> weaponMaterials(PuppetBlueprint.Device.values()[variant]);
