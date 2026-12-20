@@ -273,8 +273,8 @@ public final class ParasiteService {
         host.hurt(event.getSource(), event.getAmount());
     }
 
-    private static void interruptIntrusion(ServerPlayer owner, LivingDamageEvent.Pre event,
-                                          boolean actualBody) {
+    private static void applyIntrusionResistance(ServerPlayer owner, LivingDamageEvent.Pre event,
+                                                 boolean actualBody) {
         if (event.getNewDamage() <= 0 || !actualBody || !owner.isAlive()) return;
         Channel ch = CHANNELS.get(owner.getUUID());
         if (ch == null || !ch.pressed || ch.exit || ch.target == null) return;
@@ -289,10 +289,18 @@ public final class ParasiteService {
                 event.setNewDamage((float)(event.getNewDamage() * factor));
             }
         }
+    }
+
+    /** Only a real applied hit can consume the one-hit protection or progress. */
+    private static void interruptIntrusion(ServerPlayer owner, float damage, boolean actualBody) {
+        if (!Float.isFinite(damage) || damage <= 0 || !actualBody || !current(owner) || !owner.isAlive()) return;
+        Channel ch = CHANNELS.get(owner.getUUID());
+        if (ch == null || !ch.pressed || ch.exit || ch.target == null) return;
+        var profile = ClassProfileSavedData.get(owner.getServer()).profile(owner.getUUID());
         int loss = ch.anchored ? 2 : 8;
         if (ParasiteRules.rank(profile, "infiltration_resistance") >= 15
                 && ch.lostTicks == 0 && !ch.resistedWeakHit && ch.ticks > 0
-                && event.getNewDamage() <= 4.0F) {
+                && damage <= 4.0F) {
             ch.resistedWeakHit = true;
             loss = Math.max(1, loss / 2);
         }
@@ -327,7 +335,7 @@ public final class ParasiteService {
                 && event.getNewDamage() > 0) {
             // A mounted player hit is redirected to the host by onIncomingDamage.
             // Never apply the passive twice, or to a stranded passenger body.
-            interruptIntrusion(victim, event,
+            applyIntrusionResistance(victim, event,
                     ParasiteSavedData.get(victim.getServer()).player(victim.getUUID()).host() == null);
         }
         if (event.getEntity() instanceof Mob host && host.getPersistentData().contains(MARK)) {
@@ -342,11 +350,9 @@ public final class ParasiteService {
                         event.setNewDamage(event.getNewDamage()
                                 * ParasiteRules.fallDamageFactor(species, slimeMastery));
                     }
-                    CombatTracker.markOwnedCombat(owner);
-                    ParasiteAbilityService.interruptOnDamage(owner, host, event.getNewDamage());
                     if (ParasiteAbilityService.awakened(owner, host))
                         event.setNewDamage(Math.min(2000.0F, event.getNewDamage() * 1.15F));
-                    interruptIntrusion(owner, event, owner.getVehicle() == host);
+                    applyIntrusionResistance(owner, event, owner.getVehicle() == host);
                 }
             }
         }
@@ -875,8 +881,23 @@ public final class ParasiteService {
     }
 
     public static void onDamagePost(LivingDamageEvent.Post event){
-        if(event.getNewDamage()>0 && event.getSource().getEntity() instanceof ServerPlayer owner
-            && current(owner)&&activeHost(owner)!=null)trackHit(owner,event.getEntity(),event.getNewDamage());
+        float damage = event.getNewDamage();
+        if (!Float.isFinite(damage) || damage <= 0 || event.getEntity().level().isClientSide()) return;
+        if (event.getSource().getEntity() instanceof ServerPlayer owner
+                && current(owner) && activeHost(owner)!=null) trackHit(owner,event.getEntity(),damage);
+        if (event.getEntity() instanceof ServerPlayer victim && current(victim)) {
+            interruptIntrusion(victim, damage,
+                    ParasiteSavedData.get(victim.getServer()).player(victim.getUUID()).host() == null);
+        }
+        if (event.getEntity() instanceof Mob host && host.getPersistentData().contains(MARK)) {
+            MinecraftServer server = host.level().getServer();
+            UUID ownerId = hostOwner(host);
+            ServerPlayer owner = server == null || ownerId == null ? null : server.getPlayerList().getPlayer(ownerId);
+            if (current(owner) && ownsHost(owner, host)) {
+                ParasiteAbilityService.interruptOnDamage(owner, host, damage);
+                interruptIntrusion(owner, damage, owner.getVehicle() == host);
+            }
+        }
     }
     private static void trackHit(ServerPlayer owner, LivingEntity victim, float damage) {
         if (!(victim instanceof Monster)||victim.getPersistentData().getBoolean("anomalousclasses_trial_guardian")

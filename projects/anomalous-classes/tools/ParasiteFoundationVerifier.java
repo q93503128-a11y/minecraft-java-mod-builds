@@ -355,8 +355,19 @@ public final class ParasiteFoundationVerifier {
         heavy.interruptHealing(owner,body,5F,30,101L);
         check(heavy.player(owner).healRemaining() == 0, "strong hit still interrupts");
         check(abilities.heal(owner, body, 10.0F, 100L), "X starts gradual repair");
-        check(abilities.healTick(owner, body, 101L, 20.0F) > 0.0F,
+        check(abilities.healTick(owner, body, 101L, 20.0F, requested -> requested) > 0.0F,
                 "X heals original body over time");
+        var observed = new ParasiteAbilitySavedData();
+        check(observed.heal(owner, body, 10F, 100L), "repair accounting fixture");
+        check(observed.healTick(owner, body, 101L, 20F, requested -> 0) == 0
+                && observed.player(owner).healRemaining() == 10F, "cancelled heal spends no budget");
+        float paid = observed.healTick(owner, body, 102L, 20F, requested -> requested / 2);
+        check(paid > 0 && Math.abs(observed.player(owner).healRemaining() - (10F-paid)) < .0001F,
+                "partial healing spends only actual amount");
+        check(observed.healTick(owner, body, 201L, 20F, requested -> {
+            throw new AssertionError("expired heal must not apply");
+        }) == 0 && observed.player(owner).healHost() == null, "cancelled ticks never extend deadline");
+        check(!observed.ready(owner, 1, 201L), "cancelled ticks never refund cooldown");
         check(!abilities.heal(owner, body, 10.0F, 102L), "X cooldown cannot be bypassed");
         check(abilities.awaken(owner, body, 100L), "C awakens the original body");
         check(abilities.isAwakened(owner, body, 101L)

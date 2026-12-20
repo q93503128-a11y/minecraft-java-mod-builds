@@ -3,6 +3,7 @@ package kr.moonseungjun.anomalousclasses.state;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.DoubleUnaryOperator;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -71,7 +72,8 @@ public final class ParasiteAbilitySavedData extends SavedData {
         return true;
     }
     /** Total heal is decremented only when that original host actually receives health. */
-    public float healTick(UUID owner, UUID host, long tick, float deficit) {
+    public float healTick(UUID owner, UUID host, long tick, float deficit,
+                          DoubleUnaryOperator applyHealing) {
         State s = player(owner);
         if (!host.equals(s.healHost) || tick > s.healUntil || !Float.isFinite(deficit) || deficit <= 0) {
             stopHealing(owner, host);
@@ -81,14 +83,21 @@ public final class ParasiteAbilitySavedData extends SavedData {
         float amount = Math.min(Math.min(s.healRemaining, deficit),
                 s.healRemaining / ticksLeft);
         if (amount <= 0) { stopHealing(owner, host); return 0; }
-        s.healRemaining -= amount;
+        // NeoForge healing can be cancelled or adjusted. Charge the observed
+        // health gain, not the requested amount, without extending the deadline.
+        long deadline = s.healUntil;
+        double actual = applyHealing.applyAsDouble(amount);
+        if (!host.equals(s.healHost) || s.healUntil != deadline
+                || !Double.isFinite(actual) || actual <= 0) return 0;
+        float credited = (float)Math.min(s.healRemaining, actual);
+        s.healRemaining -= credited;
         if (s.healRemaining <= 0.00001F) {
             s.healRemaining = 0;
             s.healHost = null;
             s.healUntil = 0;
         }
         setDirty();
-        return amount;
+        return credited;
     }
     public void interruptHealing(UUID owner, UUID host, float damage, int repairRank, long tick) {
         State s = player(owner);

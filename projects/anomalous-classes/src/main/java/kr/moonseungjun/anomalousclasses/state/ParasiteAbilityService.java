@@ -59,9 +59,14 @@ public final class ParasiteAbilityService {
 
     public static void tick(ServerPlayer owner, Mob host) {
         var storage = ParasiteAbilitySavedData.get(owner.getServer());
-        float healed = storage.healTick(owner.getUUID(), host.getUUID(),
-                owner.serverLevel().getGameTime(), Math.max(0, host.getMaxHealth() - host.getHealth()));
-        if (healed > 0.0F && host.isAlive()) host.heal(healed);
+        if (!host.isAlive() || ParasiteService.activeHost(owner) != host) return;
+        storage.healTick(owner.getUUID(), host.getUUID(),
+                owner.serverLevel().getGameTime(), Math.max(0, host.getMaxHealth() - host.getHealth()),
+                requested -> {
+                    float before = host.getHealth();
+                    host.heal((float)requested);
+                    return Math.max(0F, host.getHealth() - before);
+                });
     }
     public static boolean awakened(ServerPlayer owner, Mob host) {
         return owner != null && host != null
