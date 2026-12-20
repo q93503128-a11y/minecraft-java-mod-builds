@@ -168,6 +168,7 @@ public final class ParasiteService {
     public static boolean prepareClassChange(ServerPlayer player, ClassId previous) {
         if (previous != ClassId.PARASITE_MORPHER) return true;
         if (!tryVoluntaryExit(player)) return false;
+        ParasiteAbilitySavedData.get(player.getServer()).endClassEffects(player.getUUID());
         CHANNELS.remove(player.getUUID());
         MOTIONS.remove(player.getUUID());
         ParasiteTraitService.reset(player);
@@ -179,6 +180,7 @@ public final class ParasiteService {
         if (player.getServer() == null) return;
         if (!current(player)) {
             end(player, false);
+            ParasiteAbilitySavedData.get(player.getServer()).endClassEffects(player.getUUID());
         } else {
             ParasiteSavedData.State state = ParasiteSavedData.get(player.getServer()).player(player.getUUID());
             Mob host = loadedHost(player, state.host());
@@ -432,13 +434,17 @@ public final class ParasiteService {
         // implementation changes. Restore the original body's AI and release
         // only the now-invalid original claim; never strand a frozen Mob.
         ResourceLocation typeId = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType());
-        if (!ParasiteRules.matchesHostClass(typeId, mob.getClass().getName())) {
+        boolean inactiveClass = ClassProfileSavedData.get(server).profile(ownerId)
+                .currentClass().orElse(null) != ClassId.PARASITE_MORPHER;
+        if (inactiveClass || !ParasiteRules.matchesHostClass(typeId, mob.getClass().getName())) {
+            ParasiteAbilitySavedData effects = ParasiteAbilitySavedData.get(server);
+            if (inactiveClass) effects.endClassEffects(ownerId);
+            else effects.endHost(ownerId, mob.getUUID());
             ServerPlayer owner = server.getPlayerList().getPlayer(ownerId);
             if (owner != null) {
                 // Release the human from the now-invalid real host, not merely
                 // its saved claim. Never leave a camera on an unowned Mob.
                 if (owner.getVehicle() == mob) owner.stopRiding();
-                ParasiteAbilityService.endHost(owner, mob);
                 CHANNELS.remove(ownerId);
                 MOTIONS.remove(ownerId);
             }
@@ -844,10 +850,10 @@ public final class ParasiteService {
         }
         Mob host = loadedSavedHost(owner, hostId);
         if (owner.getVehicle() != null) owner.stopRiding();
-        if (host != null) {
-            ParasiteAbilityService.endHost(owner, host);
-            restore(host);
-        }
+        // The saved UUID is enough to end host-specific effects even when
+        // its chunk is unloaded. Never restore a different owner's body.
+        ParasiteAbilitySavedData.get(owner.getServer()).endHost(owner.getUUID(), hostId);
+        if (host != null && owner.getUUID().equals(hostOwner(host))) restore(host);
         data.release(owner.getUUID(), hostId);
         ParasiteHostReachService.reset(owner);
         if (!death) applyHumanStats(owner);

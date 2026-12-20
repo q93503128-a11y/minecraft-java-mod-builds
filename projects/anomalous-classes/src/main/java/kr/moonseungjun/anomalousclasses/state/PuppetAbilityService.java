@@ -135,6 +135,12 @@ public final class PuppetAbilityService {
 
     public static void stopPull(UUID id) { if (id != null) PULLS.remove(id); }
 
+    static void endClassEffects(ServerPlayer player) {
+        UUID owner = player.getUUID();
+        PULLS.values().removeIf(pull -> owner.equals(pull.owner()));
+        PuppetAbilitySavedData.get(player.getServer()).endDrive(owner);
+    }
+
     private static boolean emergencyStitch(ServerPlayer player) {
         PuppetEntity puppet = aimedPuppet(player, 8.0);
         if (puppet == null || puppet.getHealth() <= 0) return false;

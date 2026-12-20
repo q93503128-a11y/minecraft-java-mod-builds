@@ -446,6 +446,13 @@ public final class MentalDominatorService {
             restoreOriginal(mob, marker, data); // Conflicting indexes are released rather than transferred.
             return;
         }
+        PlayerClassProfile ownerProfile = ClassProfileSavedData.get(server).profile(ownerId);
+        // If the persisted active class has already changed, an old chunk or
+        // ledger snapshot must not recreate an active domination link.
+        if (ownerProfile.currentClass().orElse(null) != ClassId.MENTAL_DOMINATOR) {
+            restoreOriginal(mob, marker, data);
+            return;
+        }
         if (record == null) {
             record = recordFromMarker(mob, ownerId, marker);
             data.put(record);
@@ -459,9 +466,7 @@ public final class MentalDominatorService {
             return;
         }
         ServerPlayer owner = onlineOwner(server, ownerId);
-        PlayerClassProfile ownerProfile = ClassProfileSavedData.get(server).profile(ownerId);
-        if (owner == null || !owner.isAlive()
-                || ownerProfile.currentClass().filter(id -> id == ClassId.MENTAL_DOMINATOR).isEmpty()) {
+        if (owner == null || !owner.isAlive()) {
             suspend(mob, record);
             return;
         }
@@ -655,7 +660,18 @@ public final class MentalDominatorService {
     private static void resumeOwner(ServerPlayer player) {
         if (player.getServer() == null) return;
         MentalDominatorSavedData data = MentalDominatorSavedData.get(player.getServer());
-        if (!isMental(player)) return;
+        if (!isMental(player)) {
+            // Reconcile old ownership data on login/respawn, even if the
+            // controlled entity has not been loaded yet.
+            for (MentalDominatorSavedData.ControlledRecord record : data.controlledBy(player.getUUID())) {
+                if (record.linkState() == MentalDominatorSavedData.LinkState.ACTIVE) {
+                    releaseOrDefer(player.getServer(), data, record);
+                    data.player(player.getUUID()).bumpRevision();
+                    data.changed();
+                }
+            }
+            return;
+        }
         for (MentalDominatorSavedData.ControlledRecord record : data.controlledBy(player.getUUID())) {
             if (record.linkState() != MentalDominatorSavedData.LinkState.ACTIVE) continue;
             Mob mob = loadedMob(player.getServer(), record.entityId());

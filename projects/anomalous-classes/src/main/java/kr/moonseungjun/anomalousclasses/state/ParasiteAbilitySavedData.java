@@ -135,6 +135,23 @@ public final class ParasiteAbilitySavedData extends SavedData {
         }
     }
 
+    /** Leaving the class ends all prepared/active effects, preserving every cooldown. */
+    public void endClassEffects(UUID owner) {
+        State s = players.get(owner);
+        if (s == null) return;
+        if (s.anchorUntil == 0 && s.healHost == null && s.healUntil == 0
+                && s.healRemaining == 0 && !s.repairHitResisted
+                && s.awakeHost == null && s.awakeUntil == 0) return;
+        s.anchorUntil = 0;
+        s.healHost = null;
+        s.healUntil = 0;
+        s.healRemaining = 0;
+        s.repairHitResisted = false;
+        s.awakeHost = null;
+        s.awakeUntil = 0;
+        setDirty();
+    }
+
     @Override public CompoundTag save(CompoundTag output, HolderLookup.Provider registries) {
         ListTag saved = new ListTag();
         for (var entry : players.entrySet()) {

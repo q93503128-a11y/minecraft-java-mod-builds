@@ -138,6 +138,7 @@ public final class PuppetService {
         for (PuppetEntity entity : loaded) {
             if (entity != null) entity.discard();
         }
+        PuppetAbilityService.endClassEffects(player);
         return true;
     }
 

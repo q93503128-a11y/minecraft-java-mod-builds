@@ -60,6 +60,7 @@ public final class IntegratedCoreVerifier {
         check(abilities.consumeSurvival(a,100),"survival timestamp");
         abilities=reload(abilities,PuppetAbilitySavedData.class);
         check(!abilities.survivalReady(a,2499)&&abilities.survivalReady(a,2500)&&abilities.survivalReady(b,101),"owner cooldown reload");
+        verifyClassEffectCancellation(a,b,host);
         ParasiteSavedData parasite=new ParasiteSavedData();
         check(parasite.claim(a,host,"minecraft:overworld")&&!parasite.claim(b,host,"minecraft:overworld"),"exclusive host");
         parasite=reload(parasite,ParasiteSavedData.class);
@@ -115,6 +116,36 @@ public final class IntegratedCoreVerifier {
         verifyStress();
         System.out.println("PASS: six-class independent growth, ownership and cooldown SavedData, 16 relationship cases, placed XP blocks and six management codecs");
     }
+    private static void verifyClassEffectCancellation(UUID owner, UUID other, UUID host) throws Exception {
+        var puppet = new PuppetAbilitySavedData();
+        check(puppet.use(owner,2,100) && puppet.use(other,2,100), "drive fixture");
+        check(puppet.driveActive(owner,101), "drive initially active");
+        long driveReady = puppet.state(owner).driveReady();
+        puppet.endDrive(owner);
+        puppet.endDrive(owner);
+        puppet=reload(puppet,PuppetAbilitySavedData.class);
+        check(!puppet.driveActive(owner,101) && puppet.state(owner).driveReady()==driveReady
+                && !puppet.ready(owner,2,101) && puppet.driveActive(other,101),
+                "drive cancellation preserves cooldown and other owner");
+
+        var parasite = new ParasiteAbilitySavedData();
+        check(parasite.anchor(owner,100) && parasite.heal(owner,host,5F,100)
+                && parasite.awaken(owner,host,100) && parasite.anchor(other,100), "parasite effects fixture");
+        long anchorReady = parasite.player(owner).readyAt(0);
+        long healReady = parasite.player(owner).readyAt(1);
+        long awakeReady = parasite.player(owner).readyAt(2);
+        parasite.endClassEffects(owner);
+        parasite.endClassEffects(owner);
+        parasite=reload(parasite,ParasiteAbilitySavedData.class);
+        check(!parasite.consumeAnchor(owner,101) && parasite.player(owner).healHost()==null
+                && parasite.player(owner).healRemaining()==0 && !parasite.isAwakened(owner,host,101),
+                "parasite class change cancels all temporary effects");
+        check(parasite.player(owner).readyAt(0)==anchorReady
+                && parasite.player(owner).readyAt(1)==healReady
+                && parasite.player(owner).readyAt(2)==awakeReady
+                && parasite.consumeAnchor(other,101), "parasite cooldown and owner isolation");
+    }
+
     private static void verifyPuppetBatchRecall(UUID owner, UUID other, PuppetBlueprint first) throws Exception {
         var ledger = new PuppetRegistrySavedData();
         var second = new PuppetBlueprint(UUID.randomUUID(), owner, first.frame(), first.device(),

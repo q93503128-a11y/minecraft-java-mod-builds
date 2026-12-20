@@ -78,6 +78,16 @@ public final class PuppetAbilitySavedData extends SavedData {
         return now < state(owner).driveUntil();
     }
 
+    /** Class change ends the active drive, never its reuse cooldown. */
+    public void endDrive(UUID owner) {
+        AbilityState state = owners.get(owner);
+        if (state != null && state.driveUntil() != 0L) {
+            owners.put(owner, new AbilityState(state.pullReady(), state.stitchReady(),
+                    state.driveReady(), 0L));
+            setDirty();
+        }
+    }
+
     /** Call only after game-world validation and cost commitment succeed. */
     public boolean use(UUID owner, int skill, long now) {
         if (owner == null || !ready(owner, skill, now)) return false;
