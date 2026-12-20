@@ -80,6 +80,7 @@ public final class ClassFocusService {
         if (source.getCount() < 1 || source.getCount() > 1) return Result.INVALID_ACTION;
 
         ItemStack returned = existing.map(ClassFocusItems::stack).orElse(ItemStack.EMPTY);
+        if (!prepareCapacity(player, profile, requested, sourceSlot)) return Result.INVALID_ACTION;
         inventory.setItem(sourceSlot, returned);
         inventory.setChanged();
         profile.equipFocus(requested);
@@ -102,12 +103,22 @@ public final class ClassFocusService {
         }
         if (emptySlot < 0) return Result.INVENTORY_FULL;
 
+        if (!prepareCapacity(player, profile, null, emptySlot)) return Result.INVALID_ACTION;
         inventory.setItem(emptySlot, ClassFocusItems.stack(existing));
         inventory.setChanged();
         profile.equipFocus(null);
         saved.setDirty();
         PactBlessingService.apply(player);
         return Result.UNEQUIPPED;
+    }
+
+    private static boolean prepareCapacity(ServerPlayer player, PlayerClassProfile profile,
+                                           ClassFocus replacement, int reservedSlot) {
+        if (profile.currentClass().orElse(null) != ClassId.PUPPETEER) return true;
+        PlayerClassProfile projected = new PlayerClassProfile();
+        projected.load(ClassId.PUPPETEER, profile.allProgress(), replacement, profile.revision());
+        int capacity = PuppeteerRules.maxActive(profile.progress(ClassId.PUPPETEER).level(), projected);
+        return PuppetService.recallToCapacity(player, capacity, reservedSlot);
     }
 
     /** The dedicated slot follows the world keep-inventory rule on death. */

@@ -99,12 +99,24 @@ public final class PuppetService {
     /** A class change stores every puppet, including safely snapshotted unloaded puppets. */
     public static boolean prepareClassChange(ServerPlayer player, ClassId previous) {
         if (previous != ClassId.PUPPETEER) return true;
+        if (!recallToCapacity(player, 0, -1)) return false;
+        PuppetAbilityService.endClassEffects(player);
+        PuppetCombatService.endClassEffects(player);
+        return true;
+    }
+
+    /** Reuse class-change preflight for excess-only recalls on reset/gear removal. */
+    static boolean recallToCapacity(ServerPlayer player, int capacity, int reservedSlot) {
         PuppetRegistrySavedData registry = PuppetRegistrySavedData.get(player.getServer());
-        List<PuppetRegistrySavedData.Entry> deployed = registry.deployedBy(player.getUUID());
+        List<PuppetRegistrySavedData.Entry> all = registry.deployedBy(player.getUUID());
+        if (all.size() <= capacity) return true;
+        if (CombatTracker.isLocked(player)) return false;
+        // The ledger is UUID-sorted. Keep the first capacity identities; recall the remainder.
+        List<PuppetRegistrySavedData.Entry> deployed = all.subList(capacity, all.size());
         Inventory inventory = player.getInventory();
         List<Integer> slots = new ArrayList<>();
         for (int slot = 0; slot < 36; slot++) {
-            if (inventory.getItem(slot).isEmpty()) slots.add(slot);
+            if (slot != reservedSlot && inventory.getItem(slot).isEmpty()) slots.add(slot);
         }
         if (slots.size() < deployed.size()) {
             message(player, "message.anomalousclasses.puppet.no_space_class_change");
@@ -128,7 +140,7 @@ public final class PuppetService {
             loaded.add(entity);
             items.add(PuppetItem.make(snapshot, entry.revision() + 1, false));
         }
-        if (!registry.recallAllForClassChange(player.getUUID(), snapshots)) return false;
+        if (!registry.recallToCapacity(player.getUUID(), snapshots, capacity)) return false;
         // Reserved empty main-inventory slots; do not use add(), which may
         // consume an item without insertion in creative mode or drop it.
         for (int i = 0; i < items.size(); i++) {
@@ -138,8 +150,6 @@ public final class PuppetService {
         for (PuppetEntity entity : loaded) {
             if (entity != null) entity.discard();
         }
-        PuppetAbilityService.endClassEffects(player);
-        PuppetCombatService.endClassEffects(player);
         return true;
     }
 
@@ -478,15 +488,18 @@ public final class PuppetService {
     public static boolean recall(ServerPlayer player, PuppetEntity entity) {
         if (!isPuppeteer(player) || entity.puppetOwner() == null ||
                 !entity.puppetOwner().equals(player.getUUID()) || !entity.isAlive()
-                || entity.distanceToSqr(player) > 64.0 || CombatTracker.isLocked(player)
-                || player.getInventory().getFreeSlot() < 0) return false;
+                || entity.level() != player.level() || entity.distanceToSqr(player) > 64.0
+                || CombatTracker.isLocked(player)) return false;
+        int slot = player.getInventory().getFreeSlot();
+        if (slot < 0 || entity.revision() == Integer.MAX_VALUE) return false;
         PuppetRegistrySavedData ledger = PuppetRegistrySavedData.get(player.getServer());
         PuppetBlueprint snapshot = entity.snapshot();
+        ItemStack item = PuppetItem.make(snapshot, entity.revision() + 1, false);
         var recorded = ledger.recall(player.getUUID(), snapshot.puppetId(), entity.revision(), snapshot);
         if (recorded.isEmpty()) return false;
+        player.getInventory().setItem(slot, item);
+        player.getInventory().setChanged();
         entity.discard();
-        ItemStack item = PuppetItem.make(snapshot, recorded.get().revision(), false);
-        if (!player.getInventory().add(item)) player.drop(item, false);
         message(player, "message.anomalousclasses.puppet.recalled");
         return true;
     }

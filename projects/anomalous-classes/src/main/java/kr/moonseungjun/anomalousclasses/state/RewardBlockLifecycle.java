@@ -48,5 +48,6 @@ public final class RewardBlockLifecycle{
                 PlacedRewardBlockData.get(level.getServer()).take(RpgExperienceService.blockKey(level,pos));
         }
         EXPLOSIONS.clear();
+        RpgExperienceService.finishMines(event.getServer());
     }
 }

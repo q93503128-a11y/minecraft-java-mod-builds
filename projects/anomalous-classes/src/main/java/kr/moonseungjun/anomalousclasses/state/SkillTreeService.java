@@ -61,10 +61,24 @@ public final class SkillTreeService {
                 send(player, profile, active, SkillTreeStatePayload.Result.INVALID_ACTION);
                 return;
             }
-            profile.updateProgress(active, progress.withGraphTree((int) refund, Set.of(), GraphSkillTreeCatalog.CURRENT_VERSION));
+            ClassProgress reset = progress.withGraphTree((int) refund, Set.of(), GraphSkillTreeCatalog.CURRENT_VERSION);
+            PlayerClassProfile projected = new PlayerClassProfile();
+            projected.load(active, profile.allProgress(), profile.equippedFocus().orElse(null), profile.revision());
+            projected.updateProgress(active, reset);
+            if (active == ClassId.PUPPETEER && !PuppetService.recallToCapacity(player,
+                    PuppeteerRules.maxActive(reset.level(), projected), -1)) {
+                send(player, profile, active, SkillTreeStatePayload.Result.INVALID_ACTION);
+                return;
+            }
+            if (active == ClassId.MENTAL_DOMINATOR)
+                MentalDominatorService.trimForSkillReset(player,
+                        MentalDominatorRules.maxControlled(reset.level(), projected));
+            if (active == ClassId.BARRIER_CASTER)
+                BarrierCasterService.trimForSkillReset(player, BarrierRules.capacity(projected));
+            profile.updateProgress(active, reset);
             savedData.setDirty();
             SkillTreeAttributeService.apply(player, active, profile.progress(active));
-        if (active == ClassId.PACT_CASTER) PactBlessingService.apply(player);
+            if (active == ClassId.PACT_CASTER) PactBlessingService.apply(player);
             send(player, profile, active, SkillTreeStatePayload.Result.RESET);
             return;
         }

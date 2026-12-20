@@ -31,6 +31,17 @@ public final class RpgExperienceService {
     private static final long REPEAT_MINE_TICKS = 2_400L;
     private static final int MAX_RECENT_MINES = 2_048;
     private static final Map<UUID, LinkedHashMap<String, Long>> MINED_POSITIONS = new java.util.HashMap<>();
+    private record PendingMine(net.minecraft.server.level.ServerLevel level,
+            net.minecraft.core.BlockPos pos, BlockState original, UUID player, ClassId job, boolean placed) {}
+    private static final Map<String, PendingMine> PENDING_MINES = new java.util.HashMap<>();
+    private static MinecraftServer miningServer;
+
+    private static void ensureMiningServer(MinecraftServer server) {
+        if (miningServer == server) return;
+        miningServer = server;
+        PENDING_MINES.clear();
+        MINED_POSITIONS.clear();
+    }
 
     private static final java.util.Set<LivingDeathEvent> EXCLUDED_DEATHS=java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
     private record Hit(ClassId job,double damage,long time){}
@@ -64,10 +75,15 @@ public final class RpgExperienceService {
 
     public static void award(ServerPlayer player, long xp) {
         if (!eligible(player) || xp <= 0) return;
+        ClassId active = ClassProfileSavedData.get(player.getServer()).profile(player.getUUID())
+                .currentClass().orElse(null);
+        if (active != null) awardForClass(player, active, xp);
+    }
+
+    private static void awardForClass(ServerPlayer player, ClassId active, long xp) {
+        if (!eligible(player) || xp <= 0 || active == null) return;
         ClassProfileSavedData saved = ClassProfileSavedData.get(player.getServer());
         PlayerClassProfile profile = saved.profile(player.getUUID());
-        ClassId active = profile.currentClass().orElse(null);
-        if (active == null) return;
         ClassProgress previous = profile.progress(active);
         RpgXpCurve.Progress next = RpgXpCurve.advance(previous.level(), previous.experience(),
                 previous.skillPoints(), xp);
@@ -75,7 +91,7 @@ public final class RpgExperienceService {
         profile.updateProgress(active, previous.withLevelAndExperience(
                 next.level(), next.experience(), next.skillPoints()));
         saved.setDirty();
-        if (next.levelsGained() > 0) {
+        if (next.levelsGained() > 0 && profile.currentClass().orElse(null) == active) {
             SkillTreeAttributeService.apply(player, active, profile.progress(active));
             if (active == ClassId.PARASITE_MORPHER) ParasiteService.refreshGrowth(player);
             if (active == ClassId.PACT_CASTER) PactBlessingService.apply(player);
@@ -99,8 +115,9 @@ public final class RpgExperienceService {
             ||event.getEntity() instanceof PuppetEntity||event.getEntity() instanceof SwarmNodeEntity;
     }
     public static void onLivingDeath(LivingDeathEvent event) {
+        if (event.isCanceled()) { EXCLUDED_DEATHS.remove(event); return; }
         var hits=event.getEntity() instanceof Mob mob?CONTRIBUTIONS.remove(mob):null;
-        if (EXCLUDED_DEATHS.remove(event) || event.isCanceled() || event.getEntity().getPersistentData().getBoolean("anomalousclasses_trial_guardian")
+        if (EXCLUDED_DEATHS.remove(event) || event.getEntity().getPersistentData().getBoolean("anomalousclasses_trial_guardian")
                 || !(event.getEntity() instanceof Mob victim)
                 || (event.getEntity() instanceof PuppetEntity || event.getEntity() instanceof SwarmNodeEntity)
                 || victim.level().isClientSide()) return;
@@ -185,21 +202,53 @@ public final class RpgExperienceService {
     }
     public static void onBlockBreak(BlockEvent.BreakEvent event) {
         if (event.isCanceled() || !(event.getPlayer() instanceof ServerPlayer player) || player.getServer()==null) return;
-        String key = player.serverLevel().dimension().location() + ":" + event.getPos().asLong();
-        if(PlacedRewardBlockData.get(player.getServer()).take(key))return;
-        int amount = mineReward(event.getState());
-        if (amount <= 0 || !eligible(player)) return;
-        long now = player.serverLevel().getGameTime();
-        LinkedHashMap<String, Long> recent = MINED_POSITIONS.computeIfAbsent(player.getUUID(),
-                ignored -> new LinkedHashMap<>(32, .75f, true) {
-                    @Override protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
-                        return size() > MAX_RECENT_MINES;
-                    }
-                });
-        Long previous = recent.get(key);
-        if (previous != null && now >= previous && now - previous < REPEAT_MINE_TICKS) return;
-        recent.put(key, now);
-        award(player, amount);
+        var level = player.serverLevel();
+        ensureMiningServer(player.getServer());
+        String key = blockKey(level, event.getPos());
+        boolean placed = PlacedRewardBlockData.get(player.getServer()).contains(key);
+        if (!placed && !rewardBlock(event.getState())) return;
+        ClassId job = eligible(player) ? ClassProfileSavedData.get(player.getServer())
+                .profile(player.getUUID()).currentClass().orElse(null) : null;
+        PENDING_MINES.put(key, new PendingMine(level,event.getPos().immutable(),event.getState(),
+                player.getUUID(),job,placed));
+    }
+
+    /** BreakEvent is pre-mutation. Confirm removal before consuming provenance or awarding XP. */
+    static void finishMines(MinecraftServer server) {
+        ensureMiningServer(server);
+        var placedData = PlacedRewardBlockData.get(server);
+        for (var entry : PENDING_MINES.entrySet()) {
+            var mine = entry.getValue();
+            if (!mine.level().hasChunkAt(mine.pos())) continue;
+            BlockState actual = mine.level().getBlockState(mine.pos());
+            // Same-position replacement with a reward block is conservatively not a confirmed break.
+            if (!confirmedRewardRemoval(mine.original(), actual)) continue;
+            String key = entry.getKey();
+            if (mine.placed() || placedData.contains(key)) {
+                placedData.take(key);
+                continue;
+            }
+            ServerPlayer player = server.getPlayerList().getPlayer(mine.player());
+            if (player == null || !eligible(player) || mine.job() == null) continue;
+            int amount = mineReward(mine.original());
+            if (amount <= 0) continue;
+            long now = server.overworld().getGameTime();
+            LinkedHashMap<String, Long> recent = MINED_POSITIONS.computeIfAbsent(player.getUUID(),
+                    ignored -> new LinkedHashMap<>(32, .75f, true) {
+                        @Override protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
+                            return size() > MAX_RECENT_MINES;
+                        }
+                    });
+            Long previous = recent.get(key);
+            if (previous != null && now >= previous && now - previous < REPEAT_MINE_TICKS) continue;
+            recent.put(key, now);
+            awardForClass(player, mine.job(), amount);
+        }
+        PENDING_MINES.clear();
+    }
+
+    static boolean confirmedRewardRemoval(BlockState original, BlockState actual) {
+        return !original.equals(actual) && !rewardBlock(actual);
     }
 
     private static int mineReward(BlockState state) {

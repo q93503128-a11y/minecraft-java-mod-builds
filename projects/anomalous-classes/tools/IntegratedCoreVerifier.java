@@ -199,6 +199,19 @@ public final class IntegratedCoreVerifier {
         }
         check(!ledger.recallAllForClassChange(owner,List.of(one,two)), "replayed batch rejected");
         check(ledger.deployedCount(owner)==0, "no deployed identity after batch");
+        check(ledger.deploy(owner,first.puppetId(),3).isPresent()
+                && ledger.deploy(owner,second.puppetId(),3).isPresent(), "excess recall fixture");
+        var remaining = ledger.find(first.puppetId()).orElseThrow();
+        var excess = ledger.find(second.puppetId()).orElseThrow();
+        var original = ledger.save(new CompoundTag(),RegistryAccess.EMPTY);
+        check(!ledger.recallToCapacity(owner,List.of(remaining,excess),1)
+                && !ledger.recallToCapacity(owner,List.of(),1)
+                && ledger.save(new CompoundTag(),RegistryAccess.EMPTY).equals(original),
+                "capacity recall rejects over/under-sized batch without mutation");
+        check(ledger.recallToCapacity(owner,List.of(excess),1)
+                && ledger.deployedCount(owner)==1 && ledger.find(first.puppetId()).orElseThrow().equals(remaining)
+                && ledger.find(second.puppetId()).orElseThrow().location()==PuppetRegistrySavedData.Location.STORED,
+                "capacity recall stores only excess identity");
     }
 
     // Deterministic, production-math stress rather than a separate simulation.

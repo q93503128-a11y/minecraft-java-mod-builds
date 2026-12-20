@@ -473,6 +473,14 @@ public final class BarrierCasterService {
     public static void onChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
         LIVE.remove(event.getEntity().getUUID());
     }
+    /** Keep the oldest legal boundaries; dismiss excess, never reset cooldowns. */
+    static void trimForSkillReset(ServerPlayer player, int capacity) {
+        if (currentServer != player.getServer()) return;
+        Runtime runtime = LIVE.get(player.getUUID());
+        if (runtime == null) return;
+        runtime.barriers.removeIf(b -> !b.active(tick(player.getServer())) || b.world != player.serverLevel());
+        while (runtime.barriers.size() > capacity) runtime.barriers.remove(runtime.barriers.size() - 1);
+    }
     public static void prepareClassChange(ServerPlayer player, ClassId previous) {
         if (previous == ClassId.BARRIER_CASTER) LIVE.remove(player.getUUID());
     }

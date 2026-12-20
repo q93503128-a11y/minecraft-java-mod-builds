@@ -646,6 +646,23 @@ public final class MentalDominatorService {
         return true;
     }
 
+    /** Preserve stronger existing links when a free reset lowers capacity. */
+    static void trimForSkillReset(ServerPlayer player, int capacity) {
+        stopChannel(player);
+        CHANNELS.remove(player.getUUID());
+        var data = MentalDominatorSavedData.get(player.getServer());
+        var active = new ArrayList<>(data.controlledBy(player.getUUID()).stream()
+                .filter(record -> record.linkState() == MentalDominatorSavedData.LinkState.ACTIVE).toList());
+        int excess = Math.max(0, active.size() - capacity);
+        if (excess == 0) return;
+        active.sort(Comparator.comparingDouble(MentalDominatorSavedData.ControlledRecord::threat)
+                .thenComparing(Comparator.comparingLong(MentalDominatorSavedData.ControlledRecord::capturedAt).reversed())
+                .thenComparing(MentalDominatorSavedData.ControlledRecord::entityId));
+        for (int i = 0; i < excess; i++) releaseOrDefer(player.getServer(), data, active.get(i));
+        data.player(player.getUUID()).bumpRevision();
+        data.changed();
+    }
+
     private static void suspendOwner(ServerPlayer player) {
         if (player.getServer() == null) return;
         MentalDominatorSavedData data = MentalDominatorSavedData.get(player.getServer());

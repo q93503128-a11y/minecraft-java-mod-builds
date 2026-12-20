@@ -121,8 +121,13 @@ public final class PuppetRegistrySavedData extends SavedData {
      * existing construction. This is not a cross-file crash transaction.
      */
     public boolean recallAllForClassChange(UUID owner, List<Entry> snapshots) {
-        if (owner == null || snapshots == null
-                || snapshots.size() != deployedCount(owner)) return false;
+        return recallToCapacity(owner, snapshots, 0);
+    }
+
+    /** Exact excess-only batch: no partial mutation or extra recalls. */
+    public boolean recallToCapacity(UUID owner, List<Entry> snapshots, int capacity) {
+        if (owner == null || snapshots == null || capacity < 0
+                || snapshots.size() != Math.max(0L, deployedCount(owner) - capacity)) return false;
         Set<UUID> seen = new HashSet<>();
         Map<UUID, Entry> replacements = new HashMap<>();
         for (Entry planned : snapshots) {
